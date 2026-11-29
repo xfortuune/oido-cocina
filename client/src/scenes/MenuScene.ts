@@ -3,6 +3,7 @@ import { getRecipe } from '@hora-punta/shared';
 import { audio } from '../audio';
 import { net, savedLook } from '../net';
 import { menuPresence } from '../presence';
+import { needsRoomCode } from '../platform';
 import { addSoundToggle } from '../ui/SoundToggle';
 import { fillStack } from '../pixel/items';
 import { chefKey, generateTextures } from '../pixel/sprites';
@@ -54,7 +55,8 @@ export class MenuScene extends Phaser.Scene {
     const gap = 10;
     const cols = W >= 640 ? 4 : 2;
     const bh = 60 * s;
-    const play = (modo: number) => this.scene.start('lobby', { modo });
+    // Fuera de Discord, para jugar con amigos hace falta un código de sala (en solitario, no).
+    const play = (modo: number) => (modo > 1 && needsRoomCode() ? this.scene.start('sala', { target: 'desafio', modo }) : this.scene.start('lobby', { modo }));
     let rows: number;
     if (this.pickPlayers) {
       // Desafío: ¿cuántos jugadores? 4 botones en fila si cabe; si no, en 2x2.
@@ -85,7 +87,7 @@ export class MenuScene extends Phaser.Scene {
         color: COLORS.green,
         label: 'Campaña',
         fontSize: 24 * s,
-        onPress: () => this.scene.start('campaign'),
+        onPress: () => (needsRoomCode() ? this.scene.start('sala', { target: 'campana' }) : this.scene.start('campaign')),
       });
       new Button(this, W / 2, y + bh * 1.6 + gap, {
         w: bw,
@@ -101,7 +103,7 @@ export class MenuScene extends Phaser.Scene {
         color: COLORS.blue,
         label: 'Versus',
         fontSize: 22 * s,
-        onPress: () => this.scene.start('lobby', { versus: true }),
+        onPress: () => (needsRoomCode() ? this.scene.start('sala', { target: 'versus' }) : this.scene.start('lobby', { versus: true })),
       });
       rows = 3;
     }

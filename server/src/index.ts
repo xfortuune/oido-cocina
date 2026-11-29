@@ -6,6 +6,7 @@ import { ROOM_NAME } from '@hora-punta/shared';
 import { discordConfig, exchangeCode } from './discord.ts';
 import { KitchenRoom } from './KitchenRoom.ts';
 import { getRanking } from './ranking.ts';
+import { campaignExists } from './campaignStore.ts';
 
 // Un único .env en la raíz del proyecto, compartido con el cliente (ver .env.example).
 try {
@@ -26,6 +27,14 @@ const server = new Server({
   greet: false,
   express: (app) => {
     app.use(express.json());
+    // Las versiones para tiendas (Android, itch.io) cargan el juego desde otro sitio: se permite pedir la API.
+    app.use((req, res, next) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      if (req.method === 'OPTIONS') res.sendStatus(204);
+      else next();
+    });
 
     app.get('/health', (_req, res) => {
       // Commit desplegado (Railway lo da en RAILWAY_GIT_COMMIT_SHA), para comprobar qué versión está en marcha.
@@ -46,6 +55,12 @@ const server = new Server({
         // 400 y no 5xx: un túnel o proxy (Cloudflare) cambiaría un 5xx por su propia página de error.
         res.status(400).json({ error: 'No se pudo validar con Discord' });
       }
+    });
+
+    // ¿Existe el restaurante de este código? (para unirse al de un amigo sin crear uno vacío por error)
+    app.get('/api/restaurante/:code', (req, res) => {
+      const code = String(req.params.code ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+      res.json({ exists: code.length === 5 && campaignExists(`web-${code}`) });
     });
 
     // Ranking de récords de un grupo (servidor o canal de Discord).

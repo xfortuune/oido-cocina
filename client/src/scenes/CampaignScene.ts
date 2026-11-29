@@ -77,6 +77,9 @@ import { clamp, COLORS, drawBackground, pixelPanel, sceneAlive, txt } from '../t
 import { addAvatar, loadAvatars } from '../ui/avatars';
 import { Button } from '../ui/Button';
 import { addSoundToggle } from '../ui/SoundToggle';
+import { needsRoomCode } from '../platform';
+import { shareText } from '../share';
+import { savedRestaurant } from './RoomCodeScene';
 
 type Tab = 'hoy' | 'misiones' | 'despensa' | 'carta' | 'personal' | 'local' | 'banco';
 const TABS: [Tab, string][] = [
@@ -159,8 +162,14 @@ export class CampaignScene extends Phaser.Scene {
     try {
       if (net.connected) await net.leave();
       const { join, inDiscord } = await getIdentity(savedName);
-      // Un restaurante por servidor de Discord; en el navegador, uno por sala (?sala=…).
-      const key = inDiscord ? (join.grupo ?? 'discord') : `web-${join.sala}`;
+      // Un restaurante por servidor de Discord; fuera de Discord, el del código de este dispositivo
+      // (o, con ?sala= en la dirección, uno por sala).
+      const code = savedRestaurant();
+      if (needsRoomCode() && !code) {
+        this.scene.start('sala', { target: 'campana' });
+        return;
+      }
+      const key = inDiscord ? (join.grupo ?? 'discord') : `web-${needsRoomCode() ? code : join.sala}`;
       await net.connect({ ...join, sala: `campana-${key}`, grupo: key, juego: 'campana' });
       this.status = '';
     } catch (err) {
@@ -230,6 +239,9 @@ export class CampaignScene extends Phaser.Scene {
 
   private buildMorning(info: RoomInfo, c: Campaign, W: number, H: number, s: number): void {
     let y = this.header(c, W, s, `Día ${c.day} · ${weekday(c.day)}`);
+    if (needsRoomCode() && savedRestaurant()) {
+      txt(this, W - 10, 8 * s + 40 * s, `Restaurante ${savedRestaurant()}`, 11 * s, { color: '#fff4dc99' }).setOrigin(1, 0);
+    }
     if (c.city !== 'mandarina') {
       txt(this, W / 2, y - 6 * s, `${CITIES[c.city].name} · franquicia nº ${c.generation}`, 12 * s, { color: '#ffc93c' }).setOrigin(0.5, 0);
       y += 14 * s;
@@ -648,9 +660,20 @@ export class CampaignScene extends Phaser.Scene {
         txt(this, a.x + a.w / 2, y, 'Toca un puesto para quedártelo', fs * 0.75).setOrigin(0.5, 0).setAlpha(0.6);
       }
     } else {
-      txt(this, a.x, y + 4, isInDiscord() ? 'Tus amigos del canal de voz pueden unirse a este restaurante.' : 'Para jugar con amigos, que abran la misma dirección (misma sala).', fs * 0.8, {
+      const code = needsRoomCode() ? savedRestaurant() : '';
+      const t = txt(this, a.x, y + 4, isInDiscord() ? 'Tus amigos del canal de voz pueden unirse a este restaurante.' : code ? `Tus amigos se unen con el código ${code}: «Campaña» → «Unirse al restaurante de un amigo».` : 'Para jugar con amigos, que abran la misma dirección (misma sala).', fs * 0.8, {
         wordWrap: { width: a.w },
       }).setAlpha(0.7);
+      if (code) {
+        new Button(this, a.x + a.w / 2, y + t.height + 26 * s, {
+          w: 140 * s,
+          h: 32 * s,
+          color: COLORS.blue,
+          label: 'Compartir código',
+          fontSize: 13 * s,
+          onPress: () => void shareText('¡Oído, Cocina!', `¡Ven a mi restaurante en ¡Oído, Cocina! Campaña → Unirse al restaurante de un amigo → ${code}`),
+        });
+      }
     }
   }
 

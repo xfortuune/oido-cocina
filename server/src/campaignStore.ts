@@ -1,7 +1,7 @@
 // Guardado de las campañas: un JSON por grupo en la carpeta de datos.
 // En Railway hay que montar un Volume (por ejemplo en /data) y poner DATA_DIR=/data,
 // o cada despliegue empezaría las campañas de cero.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newCampaign, reviveCampaign, type Campaign } from '@hora-punta/shared';
@@ -11,6 +11,11 @@ const DIR = join(DATA_DIR, 'campanas');
 
 function file(key: string): string {
   return join(DIR, `${key.replace(/[^\w-]/g, '_').slice(0, 60)}.json`);
+}
+
+/** Si ya hay un restaurante guardado con esta clave (para unirse con un código). */
+export function campaignExists(key: string): boolean {
+  return existsSync(file(key));
 }
 
 export function loadCampaign(key: string): Campaign {

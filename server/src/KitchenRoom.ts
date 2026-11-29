@@ -74,7 +74,7 @@ import {
   type VersusScore,
 } from '@hora-punta/shared';
 import { discordConfig, fetchUser, type DiscordUser } from './discord.ts';
-import { loadCampaign, saveCampaign } from './campaignStore.ts';
+import { campaignExists, loadCampaign, saveCampaign } from './campaignStore.ts';
 import { addRanking, cleanGroup, getRanking } from './ranking.ts';
 import { getProfile, recordProfile } from './profiles.ts';
 
@@ -147,7 +147,10 @@ export class KitchenRoom extends Room {
     this.grupo = cleanGroup(options.grupo);
     if (options.juego === 'campana') {
       this.juego = 'campana';
+      // Un restaurante nuevo se guarda ya, para que los amigos puedan unirse con su código.
+      const fresh = !campaignExists(this.grupo);
       this.campana = loadCampaign(this.grupo);
+      if (fresh) saveCampaign(this.campana);
       this.phase = 'gestion';
       this.registerCampaignMessages();
     }
@@ -275,7 +278,9 @@ export class KitchenRoom extends Room {
     const user = discordUser(client);
     const name = user?.name ?? (String(options.name ?? '').trim().slice(0, 20) || `Cocinero ${color + 1}`);
     // En la campaña, la formación se guarda por cuenta de Discord o, en el navegador, por nombre.
-    const key = user?.id ?? (this.juego === 'campana' ? `web:${name}` : client.sessionId);
+    // Sin Discord, el dispositivo (Android, itch.io, navegador) identifica al jugador; si no lo manda, el nombre.
+    const device = typeof options.deviceId === 'string' && /^[a-z0-9]{16,40}$/.test(options.deviceId) ? `dev:${options.deviceId}` : null;
+    const key = user?.id ?? device ?? (this.juego === 'campana' ? `web:${name}` : client.sessionId);
     this.memberKeys.set(client.sessionId, key);
     const perks = this.runPerks.get(key) ?? [];
     this.runPerks.set(key, perks);
@@ -295,7 +300,7 @@ export class KitchenRoom extends Room {
       member.chefKey = key;
     }
     // Perfil y logros: por cuenta de Discord o, en el navegador, por nombre.
-    const profileKey = user?.id ?? `web:${name}`;
+    const profileKey = user?.id ?? device ?? `web:${name}`;
     this.profileKeys.set(client.sessionId, profileKey);
     const profile = getProfile(profileKey, name, user?.avatar ?? null);
     member.logros = Object.keys(profile.achievements).length;

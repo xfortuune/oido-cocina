@@ -1,7 +1,7 @@
 {
   "name": "hora-punta",
   "private": true,
-  "version": "0.23.1",
+  "version": "0.24.0",
   "description": "¡Oído, Cocina!: juego cooperativo de hamburguesería para Discord Activities",
   "workspaces": [
     "shared",
@@ -12,6 +12,8 @@
     "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
     "start": "npm start -w server",
+    "build:standalone": "npm run build:standalone -w client",
+    "android": "npm run android -w client",
     "typecheck": "tsc -p client --noEmit && tsc -p server --noEmit"
   },
   "devDependencies": {

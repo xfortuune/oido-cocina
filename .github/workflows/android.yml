@@ -1,0 +1,54 @@
+# App de Android: compila el juego para tiendas y lo empaqueta con Capacitor.
+# - Siempre: un APK de prueba (debug) para instalar a mano en el móvil.
+# - Si están los secretos de la firma: el AAB firmado para subir a Google Play.
+# Los dos quedan como «artifacts» en la ejecución (pestaña Actions de GitHub).
+name: Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['client/**', 'shared/**', 'package.json', 'package-lock.json', '.github/workflows/android.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Compilar el juego y copiarlo a la app
+        run: npm run android
+      - name: APK de prueba
+        working-directory: client/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oido-cocina-${{ github.run_number }}-debug.apk
+          path: client/android/app/build/outputs/apk/debug/*.apk
+      - name: AAB firmado para Google Play
+        if: ${{ env.HAS_KEYSTORE == 'true' }}
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: client/android
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore" ./gradlew bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('client/android/app/build/outputs/bundle/release/*.aab') != '' }}
+        with:
+          name: oido-cocina-${{ github.run_number }}-release.aab
+          path: client/android/app/build/outputs/bundle/release/*.aab

@@ -1,0 +1,39 @@
+# itch.io: el juego para navegador (HTML5) en un zip, conectado al servidor de Railway.
+# - Siempre: el zip queda como «artifact» para subirlo a mano a itch.io.
+# - Con el secreto BUTLER_API_KEY y la variable ITCH_GAME (usuario/juego): se sube solo con butler.
+name: itch.io
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['client/**', 'shared/**', 'package.json', 'package-lock.json', '.github/workflows/itch.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_BUTLER: ${{ secrets.BUTLER_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:standalone
+      - name: Zip para itch.io
+        run: cd client/dist-standalone && zip -r ../../oido-cocina-html5.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oido-cocina-html5-${{ github.run_number }}
+          path: oido-cocina-html5.zip
+      - name: Subir a itch.io con butler
+        if: ${{ env.HAS_BUTLER == 'true' && vars.ITCH_GAME != '' }}
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          curl -L -o butler.zip https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          VERSION=$(node -p "require('./package.json').version")
+          ./butler/butler push client/dist-standalone "${{ vars.ITCH_GAME }}:html5" --userversion "$VERSION"

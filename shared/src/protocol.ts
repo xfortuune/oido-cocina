@@ -75,6 +75,8 @@ export interface JoinOptions {
   accessToken?: string;
   /** Cuántos jugadores (1-4). Lo fija quien crea la sala. */
   modo?: number;
+  /** Identificador del dispositivo (perfil y formación sin cuenta de Discord). */
+  deviceId?: string;
 }
 
 /**

@@ -330,6 +330,50 @@ Más o menos una vez por capítulo (la primera, el día 5) viene el inspector si
 servicio. Según cómo vaya (perdidos, equivocados, quemados) pone una nota que se cuelga junto al pase y se ve en
 «Hoy»: **A** (+12 % de clientes y +3 de reputación), **B** o **C** (−15 % de clientes y −3) hasta la siguiente visita.
 
+## Android e itch.io
+
+Además de Discord y el navegador, el juego se publica como **app de Android** (Capacitor) y como **juego HTML5 en
+itch.io**. Las dos versiones son el mismo cliente compilado «para tiendas» (`npm run build:standalone`, en
+`client/dist-standalone`): rutas relativas y el servidor en una dirección fija (`VITE_SERVER_URL`, por defecto
+`https://oido-cocina-game.up.railway.app`). El servidor de Railway es el mismo para todos y permite peticiones desde
+otros dominios (CORS).
+
+Fuera de Discord no hay canal de voz que junte a la gente, así que las partidas con amigos usan **códigos de sala**
+de 5 letras: uno pulsa «Crear sala» (o «Abrir mi restaurante» en la campaña), comparte el código y los demás lo
+escriben en «Unirse con un código». El perfil, los logros y la formación van por dispositivo (un identificador
+guardado en el móvil o el navegador). En solitario no hace falta código.
+
+### Android
+
+- El proyecto está en `client/android` (Capacitor 8). `npm run android` compila el juego y lo copia a la app; luego
+  se abre `client/android` con Android Studio para probarlo en el móvil.
+- En la app: pantalla completa, la pantalla no se apaga, «atrás» pausa la ronda (o vuelve al menú), se pausa al salir
+  de la app, vibra al fallar y al servir perfecto, y el código de sala se comparte con el menú de Android.
+- **GitHub Actions** (`.github/workflows/android.yml`) lo compila en cada cambio de `client/` o `shared/` y deja en la
+  ejecución (pestaña *Actions → Android → Artifacts*) un **APK de prueba** para instalar a mano en el móvil.
+- Para Google Play hace falta el **AAB firmado**. Una sola vez, crea el almacén de claves (¡guárdalo bien: sin él no
+  se pueden publicar actualizaciones!):
+
+  ```bash
+  keytool -genkey -v -keystore oido-cocina.keystore -alias oido-cocina -keyalg RSA -keysize 2048 -validity 10000
+  base64 -w0 oido-cocina.keystore   # este texto va en el secreto ANDROID_KEYSTORE_BASE64
+  ```
+
+  y añade en GitHub (*Settings → Secrets and variables → Actions*) los secretos `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`oido-cocina`) y `ANDROID_KEY_PASSWORD`. A partir de ahí cada
+  ejecución deja también el `.aab` listo para subir a Play Console (el número de versión sube solo).
+- El identificador de la app es `com.mordiscosmandarina.oidococina` (`client/capacitor.config.ts`): **no se puede
+  cambiar después de publicarla**.
+
+### itch.io
+
+- `.github/workflows/itch.yml` deja en cada ejecución el zip `oido-cocina-html5.zip`.
+- En itch.io: *Create new project → Kind of project: HTML*, sube el zip y marca «This file will be played in the
+  browser». En *Embed options*: tamaño 960 × 640 (o «Click to launch in fullscreen»), *Mobile friendly* y
+  *Fullscreen button*.
+- Para que se suba solo: crea una API key en itch.io (*Settings → API keys*) y ponla en el secreto `BUTLER_API_KEY`,
+  y la variable `ITCH_GAME` con `tu-usuario/oido-cocina` (*Settings → Secrets and variables → Actions → Variables*).
+
 ## Cómo se juega
 
 ### Modos

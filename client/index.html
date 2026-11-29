@@ -6,9 +6,10 @@
     <meta name="theme-color" content="#ff8a3d" />
     <title>¡Oído, Cocina!</title>
     <style>
-      html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #ffe6c7; }
+      html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #3a2a1e; }
       body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-      #app { position: fixed; inset: 0; }
+      /* Fuera de la muesca y de la barra de gestos del móvil (en el ordenador, todo es 0). */
+      #app { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
     </style>
   </head>
   <body>

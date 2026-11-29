@@ -8,6 +8,7 @@ import { clamp, COLORS, drawBackground, pixelPanel, sceneAlive, txt } from '../t
 import { addAvatar, loadAvatars } from '../ui/avatars';
 import { Button } from '../ui/Button';
 import { NameInput } from '../ui/NameInput';
+import { shareText } from '../share';
 
 /** Textura del puesto que representa cada rol en su tarjeta. */
 const ROLE_TILES: Record<Role, string> = {
@@ -36,12 +37,21 @@ export class LobbyScene extends Phaser.Scene {
   private nameInput: NameInput | null = null;
   /** Sala de versus (dos equipos). */
   private versus = false;
+  /** Fuera de Discord: código de la sala y si es para unirse (no crear). */
+  private sala = '';
+  private joinOnly = false;
+  private shareNote = '';
 
   constructor() {
     super('lobby');
   }
 
-  init(data: { modo?: number; versus?: boolean }): void {
+  init(data: { modo?: number; versus?: boolean; sala?: string; join?: boolean }): void {
+    if (data?.sala) {
+      this.sala = data.sala;
+      this.joinOnly = !!data.join;
+    }
+    this.shareNote = '';
     if (data?.modo) this.modo = data.modo;
     // Sin datos (volviendo del resumen), se sigue en la misma sala.
     this.versus = data?.versus ?? net.info?.juego === 'versus';
@@ -96,12 +106,16 @@ export class LobbyScene extends Phaser.Scene {
     try {
       const { join } = await getIdentity(savedName);
       // Una partida de un jugador es privada: sala propia aunque estés en un canal de voz con más gente.
-      const sala = this.modo === 1 ? `${join.sala}-solo-${Math.random().toString(36).slice(2, 8)}` : join.sala;
-      await net.connect({ ...join, sala, modo: this.versus ? 2 : this.modo, ...(this.versus ? { juego: 'versus' as const } : {}) });
+      const sala = this.modo === 1 && !this.versus ? `${join.sala}-solo-${Math.random().toString(36).slice(2, 8)}` : this.sala || join.sala;
+      await net.connect({ ...join, sala, modo: this.versus ? 2 : this.modo, ...(this.versus ? { juego: 'versus' as const } : {}) }, this.joinOnly && this.modo !== 1);
       this.status = '';
     } catch (err) {
       console.error(err);
-      this.status = `No se pudo conectar.\n${explainError(err)}`;
+      const code = (err as { code?: number })?.code;
+      this.status =
+        this.joinOnly && (code === 4212 || code === 404 || /not found|no rooms/i.test(String((err as Error)?.message)))
+          ? `No hay ninguna sala con el código ${this.sala}. Revisa las letras.`
+          : `No se pudo conectar.\n${explainError(err)}`;
       this.build();
     }
   }
@@ -148,11 +162,12 @@ export class LobbyScene extends Phaser.Scene {
     }
 
     loadAvatars(this, info.members, () => this.build());
+    y = this.roomCode(info, W, y, s);
     if (info.juego === 'versus') {
       this.buildVersus(info, W, H, s, y);
       return;
     }
-    const salaLabel = isInDiscord() ? 'Canal de voz' : `Sala «${info.sala}»`;
+    const salaLabel = isInDiscord() ? 'Canal de voz' : this.sala ? 'Partida con amigos' : `Sala «${info.sala}»`;
     txt(this, W / 2, y, `${salaLabel} · partida de ${info.modo} jugadores`, 15 * s, { color: '#fff4dcbb' }).setOrigin(0.5, 0);
     y += 26 * s;
 
@@ -330,7 +345,9 @@ export class LobbyScene extends Phaser.Scene {
     if (missing > 0) {
       const hint = discord
         ? 'Pulsa «Invitar» para llamar a tus amigos: entrarán al canal de voz y a esta cocina.'
-        : `Para que entren tus amigos, que abran este mismo enlace (sala «${info.sala}»).`;
+        : this.sala
+          ? `Tus amigos: «Desafío» → ${info.modo} jugadores → «Unirse con un código» → ${this.sala}`
+          : `Para que entren tus amigos, que abran este mismo enlace (sala «${info.sala}»).`;
       txt(this, W / 2, btnY + 40 * s, hint, 13 * s, {
         color: '#fff4dc99',
         align: 'center',
@@ -338,6 +355,30 @@ export class LobbyScene extends Phaser.Scene {
       }).setOrigin(0.5, 0);
     }
     if (this.nameInput) this.drawNameDialog(W, H, s);
+  }
+
+  /** Fuera de Discord: el código de la sala, grande, para dictarlo o compartirlo. */
+  private roomCode(info: RoomInfo, W: number, y: number, s: number): number {
+    if (isInDiscord() || !this.sala || info.sala !== this.sala) return y;
+    const t = txt(this, W / 2 - 60 * s, y, `Código: ${this.sala}`, 24 * s, { color: '#ffc93c', stroke: '#2b1d14', strokeThickness: 5 }).setOrigin(0.5, 0);
+    new Button(this, W / 2 - 60 * s + t.width / 2 + 70 * s, y + t.height / 2, {
+      w: 116 * s,
+      h: 34 * s,
+      color: COLORS.blue,
+      label: 'Compartir',
+      fontSize: 15 * s,
+      onPress: async () => {
+        const r = await shareText('¡Oído, Cocina!', `¡Ven a cocinar conmigo en ¡Oído, Cocina! Código de sala: ${this.sala}`);
+        this.shareNote = r === 'copiado' ? 'Código copiado' : '';
+        this.build();
+      },
+    });
+    y += t.height + 4;
+    if (this.shareNote) {
+      txt(this, W / 2, y, this.shareNote, 12 * s, { color: '#7ee081' }).setOrigin(0.5, 0);
+      y += 16 * s;
+    }
+    return y + 6 * s;
   }
 
   /** Sala del versus: dos equipos (toca para cambiarte) y a cocinar. */

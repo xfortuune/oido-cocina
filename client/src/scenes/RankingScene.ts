@@ -3,6 +3,7 @@ import type { RankingEntry } from '@hora-punta/shared';
 import { audio } from '../audio';
 import { getIdentity, isInDiscord } from '../discord';
 import { savedName, savedRecord } from '../net';
+import { apiUrl } from '../platform';
 import { clamp, COLORS, drawBackground, pixelPanel, sceneAlive, txt } from '../theme';
 import { Button } from '../ui/Button';
 
@@ -28,7 +29,7 @@ export class RankingScene extends Phaser.Scene {
   private async fetchRanking(): Promise<void> {
     try {
       const { join } = await getIdentity(savedName);
-      const res = await fetch(`/api/ranking?grupo=${encodeURIComponent(join.grupo ?? '')}`);
+      const res = await fetch(apiUrl(`/api/ranking?grupo=${encodeURIComponent(join.grupo ?? '')}`));
       if (!res.ok) throw new Error(String(res.status));
       this.entries = (await res.json()) as RankingEntry[];
     } catch (err) {

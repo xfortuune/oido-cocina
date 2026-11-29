@@ -20,12 +20,19 @@ export default defineConfig(({ mode }) => {
   // El .env está en la raíz del proyecto, compartido con el servidor.
   const env = loadEnv(mode, '..', '');
   const tunnel = env.DISCORD_TUNNEL === '1';
+  // Versión para tiendas (Android, itch.io): rutas relativas, otra carpeta y el servidor en una dirección fija.
+  const standalone = mode === 'standalone';
+  const serverUrl = env.VITE_SERVER_URL || (standalone ? 'https://oido-cocina-game.up.railway.app' : '');
 
   return {
     envDir: '..',
-    define: { __VERSION__: JSON.stringify(buildVersion()) },
+    base: standalone ? './' : '/',
+    define: {
+      __VERSION__: JSON.stringify(buildVersion()),
+      'import.meta.env.VITE_SERVER_URL': JSON.stringify(serverUrl),
+    },
     // Phaser ocupa ~1,5 MB minificado; no merece la pena trocearlo.
-    build: { chunkSizeWarningLimit: 2000 },
+    build: { chunkSizeWarningLimit: 2000, outDir: standalone ? 'dist-standalone' : 'dist' },
     server: {
       port: 5173,
       // Accesible desde el móvil en la misma red Wi-Fi (http://IP-del-PC:5173)

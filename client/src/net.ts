@@ -19,6 +19,7 @@ import {
   type Profile,
   type VersusScore,
 } from '@hora-punta/shared';
+import { deviceId, SERVER_URL } from './platform';
 
 /**
  * Eventos que emite:
@@ -50,18 +51,23 @@ class Net extends Phaser.Events.EventEmitter {
     return this.info?.members.find((m) => m.id === this.id);
   }
 
-  async connect(options: JoinOptions): Promise<void> {
+  /** Con `onlyJoin`, solo a una sala que ya exista (unirse con un código): si no, error 404. */
+  async connect(options: JoinOptions, onlyJoin = false): Promise<void> {
     if (this.room) return;
     // Mismo origen que la página (en Discord, el URL mapping lo lleva a nuestro servidor).
     // En desarrollo Vite reenvía /colyseus al servidor; en producción el servidor sirve todo en la raíz.
+    // Versiones para tiendas (Android, itch.io): el servidor está en una dirección fija.
     const secure = location.protocol === 'https:';
-    const client = new Client({
-      hostname: location.hostname,
-      port: Number(location.port) || (secure ? 443 : 80),
-      secure,
-      pathname: import.meta.env.DEV ? '/colyseus' : '',
-    });
-    const room = await client.joinOrCreate(ROOM_NAME, { ...options, look: options.look ?? savedLook() });
+    const client = SERVER_URL
+      ? new Client(SERVER_URL)
+      : new Client({
+          hostname: location.hostname,
+          port: Number(location.port) || (secure ? 443 : 80),
+          secure,
+          pathname: import.meta.env.DEV ? '/colyseus' : '',
+        });
+    const opts = { ...options, look: options.look ?? savedLook(), deviceId: deviceId() };
+    const room = onlyJoin ? await client.join(ROOM_NAME, opts) : await client.joinOrCreate(ROOM_NAME, opts);
     this.room = room;
     room.onMessage('room', (info: RoomInfo) => {
       this.info = info;

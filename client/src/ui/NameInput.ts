@@ -10,7 +10,7 @@ import { FONT, INK } from '../theme';
 export class NameInput {
   readonly el: HTMLInputElement;
 
-  constructor(initial: string, onEnter: () => void, onEscape: () => void, maxLength = 20) {
+  constructor(initial: string, onEnter: () => void, onEscape: () => void, maxLength = 20, autofocus = true) {
     const el = (this.el = document.createElement('input'));
     el.type = 'text';
     el.value = initial;
@@ -41,10 +41,11 @@ export class NameInput {
     el.addEventListener('keyup', (e) => e.stopPropagation());
     document.body.appendChild(el);
     // Seleccionado para poder escribir encima directamente.
-    setTimeout(() => {
-      el.focus();
-      el.select();
-    }, 50);
+    if (autofocus)
+      setTimeout(() => {
+        el.focus();
+        el.select();
+      }, 50);
   }
 
   get value(): string {

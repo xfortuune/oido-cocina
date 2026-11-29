@@ -15,6 +15,8 @@ import { ShopScene } from './scenes/ShopScene';
 import { SummaryScene } from './scenes/SummaryScene';
 import { OverlayScene } from './scenes/OverlayScene';
 import { ProfileScene } from './scenes/ProfileScene';
+import { RoomCodeScene } from './scenes/RoomCodeScene';
+import { initNative } from './native';
 
 async function start(): Promise<void> {
   // Phaser dibuja el texto en un canvas: la fuente tiene que estar cargada antes.
@@ -35,9 +37,10 @@ async function start(): Promise<void> {
     // Los avatares vienen de cdn.discordapp.com: hace falta CORS para usarlos como textura.
     loader: { crossOrigin: 'anonymous' },
     // El orden importa: el HUD se dibuja encima de la cocina.
-    scene: [MenuScene, LobbyScene, KitchenScene, HudScene, SummaryScene, PerkScene, ShopScene, RankingScene, LookScene, CampaignScene, ProfileScene, OverlayScene],
+    scene: [MenuScene, LobbyScene, KitchenScene, HudScene, SummaryScene, PerkScene, ShopScene, RankingScene, LookScene, CampaignScene, ProfileScene, RoomCodeScene, OverlayScene],
   });
   startPresence();
+  void initNative(game);
   // El navegador solo deja sonar tras el primer toque o tecla.
   const unlock = () => audio.unlock();
   window.addEventListener('pointerdown', unlock);

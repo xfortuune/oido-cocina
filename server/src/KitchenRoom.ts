@@ -159,6 +159,8 @@ export class KitchenRoom extends Room {
     const turno = Number(options.turno);
     if (turno > 0) this.turnDuration = Math.max(10, Math.min(300, turno));
     if (options.nivel) this.nivel = clampLevel(options.nivel);
+    // Para pruebas y capturas: el modo de juego desde que se crea la sala.
+    if (options.estilo === 'libre') this.estilo = 'libre';
     this.grupo = cleanGroup(options.grupo);
     if (options.juego === 'campana') {
       this.juego = 'campana';

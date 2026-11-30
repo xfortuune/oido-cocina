@@ -82,6 +82,8 @@ export interface JoinOptions {
   publica?: boolean;
   /** Entrar solo a mirar (espectador). */
   espectador?: boolean;
+  /** Modo rol o libre desde que se crea la sala (pruebas y capturas). */
+  estilo?: Estilo;
 }
 
 /** Lo que pueden hacer los espectadores: propina (+5 monedas), aplauso (+2 de reputación) o un cliente con prisa. */

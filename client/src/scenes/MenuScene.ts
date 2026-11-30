@@ -3,7 +3,7 @@ import { getRecipe } from '@hora-punta/shared';
 import { audio } from '../audio';
 import { net, savedLook, savedRecord } from '../net';
 import { menuPresence } from '../presence';
-import { needsRoomCode } from '../platform';
+import { apiUrl, needsRoomCode } from '../platform';
 import { track } from '../telemetry';
 import { tutorialDone } from '../tutorial';
 import { addSoundToggle } from '../ui/SoundToggle';
@@ -178,6 +178,9 @@ export class MenuScene extends Phaser.Scene {
     addSoundToggle(this, W - 24, 24, 3);
     // Versión, abajo a la izquierda (para saber qué hay desplegado).
     txt(this, 8, H - 6, __VERSION__, 11, { color: '#fff4dc66' }).setOrigin(0, 1);
+    // Política de privacidad (la piden las tiendas).
+    const priv = txt(this, W - 8, H - 6, 'Privacidad', 11, { color: '#fff4dc88' }).setOrigin(1, 1).setInteractive({ useHandCursor: true });
+    priv.on('pointerdown', () => window.open(apiUrl('/privacidad.html'), '_blank'));
 
     // En PC, también con las teclas 1-4.
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {

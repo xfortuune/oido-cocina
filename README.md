@@ -408,6 +408,16 @@ guardado en el móvil o el navegador). En solitario no hace falta código.
   entorno `ADMIN_TOKEN` del servidor.
 - La primera vez, el menú muestra **«¡Jugar ya!»**: Desafío en solitario con el tutorial, sin elegir nada.
 
+## Tiendas: capturas, vídeo y fichas
+
+- `npx tsx scripts/capturas.ts` (con `npm run dev` en marcha): tres bots juegan una partida de verdad y el navegador la
+  graba como espectador en «modo captura» (`?captura`). Deja en `marketing/salida/` capturas en vertical
+  (1080 × 1920) y horizontal (1920 × 1080), el vídeo de la partida (`partida.webm`), la imagen destacada de Google Play
+  (1024 × 500) y la portada de itch.io (630 × 500). Las elegidas están en `marketing/capturas/`.
+- Textos de las fichas: `marketing/google-play.md` (nombre, descripciones, clasificación de contenido y formulario de
+  seguridad de los datos) y `marketing/itch.md`.
+- Política de privacidad: `client/public/privacidad.html`, servida en `/privacidad.html` (enlace en el menú).
+
 ## Cómo se juega
 
 ### Modos

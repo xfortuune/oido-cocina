@@ -320,7 +320,9 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setDepth(5);
 
-    if (net.spectator) this.buildSpectatorBar(L);
+    // ?captura (capturas para las tiendas): el espectador ve la cocina como un jugador, con los controles dibujados.
+    const capture = net.spectator && new URLSearchParams(location.search).has('captura');
+    if (net.spectator && !capture) this.buildSpectatorBar(L);
     else if (L.controls) this.buildControls(L.controls, L.portrait);
     else {
       this.hintText = txt(this, L.W / 2, L.H - 4, '', 14, { color: '#fff4dcaa' }).setOrigin(0.5, 1);

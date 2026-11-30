@@ -705,7 +705,7 @@ export class KitchenRoom extends Room {
       if (only && !only(m)) continue;
       const key = this.profileKeys.get(m.id);
       if (!key) continue;
-      const { profile, fresh, rewards } = recordProfile(key, m.name, {
+      const { profile, fresh, rewards, daily } = recordProfile(key, m.name, {
         served: st.served,
         perfect: st.perfect,
         money: sim.money,
@@ -725,6 +725,9 @@ export class KitchenRoom extends Room {
       const news = [
         ...fresh.map((a) => ({ id: a.id, name: a.name, description: a.description })),
         ...rewards.map((r) => ({ id: r.unlock, name: `Pase · nivel ${r.level}`, description: `${r.name}: ya lo tienes en «Tu cocinero».` })),
+        ...(daily
+          ? [{ id: 'racha', name: daily.streak > 1 ? `Racha de ${daily.streak} días` : 'Primera ronda del día', description: `+${daily.bonus} de experiencia del pase. ¡Vuelve mañana para más!` }]
+          : []),
       ];
       if (news.length) client?.send('logro', news);
     }

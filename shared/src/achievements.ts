@@ -27,6 +27,8 @@ export interface ProfileStats {
   snowDays: number;
   /** Versus ganados. */
   versusWins: number;
+  /** Mejor racha de días seguidos jugando. */
+  bestDailyStreak?: number;
 }
 
 export interface Profile {
@@ -36,6 +38,8 @@ export interface Profile {
   /** Pase de temporada en curso (season.ts) y todo lo desbloqueado para el cocinero («hat:calabaza»…). */
   pass: { season: string; xp: number };
   unlocked: string[];
+  /** Racha de días seguidos: último día jugado (AAAA-MM-DD) y cuántos lleva. */
+  daily?: { last: string; streak: number };
   /** Logro → fecha (ISO) en que se consiguió. */
   achievements: Record<string, string>;
   since: string;
@@ -49,7 +53,7 @@ export interface Achievement {
   progress: (s: ProfileStats) => [number, number];
 }
 
-const at = (key: keyof ProfileStats, goal: number) => (s: ProfileStats): [number, number] => [Math.min(s[key], goal), goal];
+const at = (key: keyof ProfileStats, goal: number) => (s: ProfileStats): [number, number] => [Math.min(s[key] ?? 0, goal), goal];
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'oido', name: '¡Oído!', description: 'Sirve tu primer pedido.', progress: at('served', 1) },
@@ -72,6 +76,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'nieve', name: 'Ni la nieve nos para', description: 'Abre el restaurante un día de nieve.', progress: at('snowDays', 1) },
   { id: 'versus', name: 'Duelo de cocinas', description: 'Gana una partida de versus.', progress: at('versusWins', 1) },
   { id: 'versus10', name: 'Rey del barrio', description: 'Gana 10 partidas de versus.', progress: at('versusWins', 10) },
+  { id: 'racha7', name: 'Fiel a la cocina', description: 'Juega 7 días seguidos.', progress: (s) => [Math.min(s.bestDailyStreak ?? 0, 7), 7] },
+  { id: 'racha30', name: 'Cocinero de cabecera', description: 'Juega 30 días seguidos.', progress: (s) => [Math.min(s.bestDailyStreak ?? 0, 30), 30] },
   { id: 'quemado', name: 'Huele a chamusquina', description: 'Quema 25 cosas. Pasa en las mejores cocinas.', progress: at('burnt', 25) },
 ];
 
@@ -136,6 +142,25 @@ export function addPassXp(p: Profile, xp: number, date = new Date()): PassReward
   const fresh = SEASON_THEMES[realSeason(date)].rewards.filter((r) => r.level > before && r.level <= after && !p.unlocked.includes(r.unlock));
   for (const r of fresh) p.unlocked.push(r.unlock);
   return fresh;
+}
+
+function dayKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Racha de días: la primera ronda de cada día cuenta. Si ayer también se jugó, la racha sube; si no, vuelve a 1.
+ * Devuelve la racha y la experiencia del pase de regalo (de 20 a 80, más cuanto más larga), o null si ya contó hoy.
+ */
+export function checkIn(p: Profile, date = new Date()): { streak: number; bonus: number } | null {
+  const today = dayKey(date);
+  const d = p.daily;
+  if (d?.last === today) return null;
+  const yesterday = dayKey(new Date(date.getTime() - 86400000));
+  const streak = d?.last === yesterday ? d.streak + 1 : 1;
+  p.daily = { last: today, streak };
+  p.stats.bestDailyStreak = Math.max(p.stats.bestDailyStreak ?? 0, streak);
+  return { streak, bonus: 20 + 10 * Math.min(streak - 1, 6) };
 }
 
 /** Apunta la ronda y devuelve los logros recién conseguidos. */

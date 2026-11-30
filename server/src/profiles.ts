@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addPassXp, newProfile, passXp, recordRound, reviveProfile, type Achievement, type PassReward, type Profile, type RoundRecord } from '@hora-punta/shared';
+import { addPassXp, checkIn, newProfile, passXp, recordRound, reviveProfile, type Achievement, type PassReward, type Profile, type RoundRecord } from '@hora-punta/shared';
 
 const FILE =
   process.env.PROFILES_FILE ??
@@ -41,12 +41,18 @@ export function getProfile(key: string, name: string, avatar: string | null = nu
 }
 
 /** Apunta una ronda en el perfil, lo guarda y devuelve los logros nuevos. */
-export function recordProfile(key: string, name: string, r: RoundRecord): { profile: Profile; fresh: Achievement[]; rewards: PassReward[] } {
+export function recordProfile(
+  key: string,
+  name: string,
+  r: RoundRecord,
+): { profile: Profile; fresh: Achievement[]; rewards: PassReward[]; daily: { streak: number; bonus: number } | null } {
   const profile = getProfile(key, name);
+  // Racha de días: la primera ronda del día da experiencia del pase de regalo.
+  const daily = checkIn(profile);
   const fresh = recordRound(profile, r);
-  // Pase de temporada: experiencia por jugar.
-  const rewards = addPassXp(profile, passXp(r.served, r.perfect));
+  // Pase de temporada: experiencia por jugar (y el regalo de la racha).
+  const rewards = addPassXp(profile, passXp(r.served, r.perfect) + (daily?.bonus ?? 0));
   load()[key] = profile;
   save();
-  return { profile, fresh, rewards };
+  return { profile, fresh, rewards, daily };
 }

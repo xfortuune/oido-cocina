@@ -51,6 +51,17 @@ export class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5, 0);
     if (title.width > W - 24) title.setScale((W - 24) / title.width);
     txt(this, W / 2, heroY + 92 * s, 'en Mordiscos Mandarina', 22 * s, { color: '#fff4dc' }).setOrigin(0.5, 0);
+    // Racha de días (si se jugó ayer u hoy): un recordatorio para no perderla.
+    const daily = net.profile?.daily;
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    if (daily && daily.streak > 1 && (daily.last === today || daily.last === yesterday)) {
+      txt(this, W / 2, heroY + 122 * s, daily.last === today ? `Racha: ${daily.streak} días seguidos` : `¡Juega hoy para seguir tu racha de ${daily.streak} días!`, 15 * s, {
+        color: '#ffc93c',
+        stroke: '#2b1d14',
+        strokeThickness: 4,
+      }).setOrigin(0.5, 0);
+    }
 
     // Debajo del logo, directamente los botones.
     let y = heroY + 150 * s;

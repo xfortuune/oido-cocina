@@ -44,7 +44,16 @@ const CHORDS: { bass: number; tones: number[] }[] = [
   { bass: 46, tones: [53, 57, 58, 62] },
   { bass: 36, tones: [52, 55, 60, 62] },
 ];
+// De noche, en menor: Rem7 · Sibmaj7 · Fmaj7 · Do (vi-IV-I-V), con la misma melodía.
+const CHORDS_NIGHT = [CHORDS[1], CHORDS[2], CHORDS[0], CHORDS[3]];
 const ARP = [0, 2, 1, 3, 2, 1, 3, 2];
+
+/** Cómo va la cocina, para la música: agobio (0-1), multiplicador de la racha (1-3) y estilo. */
+export interface MusicMood {
+  stress: number;
+  streak: number;
+  style: 'dia' | 'noche' | 'versus';
+}
 // Melodía de 8 compases en pentatónica de fa (corcheas; -1 = silencio).
 const MELODY = [
   72, -1, 74, 72, 69, -1, -1, -1,
@@ -72,7 +81,7 @@ class GameAudio {
   /** Volumen general, de 0 a 1 (en pasos de 0,1). */
   volume = loadVolume();
   private mode: MusicMode = null;
-  private intensity = 0;
+  private mood: MusicMood = { stress: 0, streak: 1, style: 'dia' };
   private step = 0;
   private nextTime = 0;
   private timer: number | null = null;
@@ -150,7 +159,15 @@ class GameAudio {
 
   /** 0 = tranquilo; 1 = hora punta (más rápido y con platillo). */
   setIntensity(v: number): void {
-    this.intensity = Math.max(0, Math.min(1, v));
+    this.mood = { ...this.mood, stress: Math.max(0, Math.min(1, v)) };
+  }
+
+  /**
+   * Música por capas: con agobio entran el bombo y los platillos (y sube el tempo); con la racha, el bajo doblado,
+   * las palmas, una segunda voz y campanillas; de noche suena en menor y más suave, y el versus va más deprisa.
+   */
+  setMood(m: MusicMood): void {
+    this.mood = { stress: Math.max(0, Math.min(1, m.stress)), streak: m.streak, style: m.style };
   }
 
   private startScheduler(): void {
@@ -168,21 +185,31 @@ class GameAudio {
     const ctx = this.ctx;
     if (!ctx || !this.mode) return;
     const kitchen = this.mode === 'kitchen';
-    const bpm = kitchen ? 92 + 22 * this.intensity : 76;
+    const { stress, streak, style } = this.mood;
+    const night = kitchen && style === 'noche';
+    const versus = kitchen && style === 'versus';
+    const bpm = kitchen ? (night ? 84 : versus ? 104 : 92) + 22 * stress : 76;
     const eighth = 60 / bpm / 2;
     while (this.nextTime < ctx.currentTime + 0.15) {
       const t = this.nextTime;
       const s = this.step;
       const bar = Math.floor(s / 8);
-      const chord = CHORDS[bar % CHORDS.length];
+      const chord = (night ? CHORDS_NIGHT : CHORDS)[bar % CHORDS.length];
       const beat = s % 8;
-      if (beat === 0 || beat === 4) this.tone(midi(chord.bass + (beat === 4 ? 7 : 0)), t, eighth * 3.5, 0.11, 'sine', this.musicBus);
+      if (beat === 0 || beat === 4) this.tone(midi(chord.bass + (beat === 4 ? 7 : 0)), t, eighth * 3.5, night ? 0.09 : 0.11, 'sine', this.musicBus);
       // Arpegio suave (en el menú, solo en los tiempos fuertes)
-      if (kitchen || beat % 2 === 0) this.pluck(midi(chord.tones[ARP[beat]]), t, eighth * 2, kitchen ? 0.045 : 0.04, this.musicBus);
+      if (kitchen || beat % 2 === 0) this.pluck(midi(chord.tones[ARP[beat]]), t, eighth * 2, kitchen ? (night ? 0.035 : 0.045) : 0.04, this.musicBus);
       if (kitchen) {
         const note = MELODY[s % MELODY.length];
-        if (note > 0) this.marimba(midi(note), t, 0.055, this.musicBus);
-        if (this.intensity > 0.5 && beat % 2 === 1) this.noise(t, 0.03, 0.025, 7000, 'highpass', this.musicBus);
+        if (note > 0) this.marimba(midi(note), t, night ? 0.04 : 0.055, this.musicBus);
+        // Agobio: platillos, y con más, bombo en cada tiempo.
+        if (stress > 0.3 && beat % 2 === 1) this.noise(t, 0.03, 0.02 + 0.015 * stress, 7000, 'highpass', this.musicBus);
+        if ((stress > 0.55 || versus) && beat % 2 === 0) this.kick(t, 0.13 + 0.05 * stress);
+        // Racha: bajo una octava más arriba, palmas, segunda voz y campanillas.
+        if (streak >= 1.5 && (beat === 2 || beat === 6)) this.tone(midi(chord.bass + 12), t, eighth * 1.5, 0.05, 'triangle', this.musicBus);
+        if (streak >= 1.5 && (beat === 2 || beat === 6)) this.noise(t, 0.05, 0.035, 1500, 'bandpass', this.musicBus);
+        if (streak >= 2 && note > 0) this.marimba(midi(note - 5), t, 0.03, this.musicBus);
+        if (streak >= 3 && beat % 2 === 0) this.bell(midi(chord.tones[ARP[(beat + 3) % 8]] + 24), t, 0.025, this.musicBus);
       }
       this.nextTime += eighth;
       this.step++;
@@ -380,16 +407,30 @@ class GameAudio {
   }
 
   /** Marimba: fundamental redonda y un parcial agudo que se apaga enseguida. */
+  /** Bombo: un seno que cae de 150 a 50 Hz. */
+  private kick(t: number, vol: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+    const g = this.env(t, 0.16, vol, 0.002);
+    o.connect(g);
+    g.connect(this.musicBus);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+
   private marimba(freq: number, t: number, vol: number, bus: AudioNode): void {
     this.tone(freq, t, 0.45, vol, 'sine', bus);
     this.tone(freq * 4, t, 0.06, vol * 0.25, 'sine', bus);
   }
 
   /** Campanilla: parciales inarmónicos con cola larga. */
-  private bell(freq: number, t: number, vol: number): void {
-    this.tone(freq, t, 0.9, vol, 'sine', this.sfxBus);
-    this.tone(freq * 2.01, t, 0.5, vol * 0.35, 'sine', this.sfxBus);
-    this.tone(freq * 3.02, t, 0.25, vol * 0.15, 'sine', this.sfxBus);
+  private bell(freq: number, t: number, vol: number, bus: AudioNode = this.sfxBus): void {
+    this.tone(freq, t, 0.9, vol, 'sine', bus);
+    this.tone(freq * 2.01, t, 0.5, vol * 0.35, 'sine', bus);
+    this.tone(freq * 3.02, t, 0.25, vol * 0.15, 'sine', bus);
   }
 
   /** Cuerda pulsada suave (triangular con filtro que se cierra). */

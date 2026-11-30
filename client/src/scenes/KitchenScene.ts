@@ -573,7 +573,11 @@ export class KitchenScene extends Phaser.Scene {
     this.drawNight();
     this.drawOverlay(time);
     // La música se acelera en los últimos 30 segundos.
-    audio.setIntensity(this.sim.ended || net.paused ? 0 : 1 - this.sim.timeLeft / 30);
+    // Música por capas: agobio (últimos segundos o algún cliente a punto de irse), racha y estilo.
+    const calm = this.sim.ended || net.paused;
+    const worst = Math.min(1, ...this.sim.orders.map((o) => o.patience / o.maxPatience));
+    const stress = calm ? 0 : Math.max(1 - this.sim.timeLeft / 30, worst < 0.35 ? (0.35 - worst) / 0.35 : 0, this.sim.orders.length >= 4 ? 0.4 : 0);
+    audio.setMood({ stress, streak: calm ? 1 : streakMult(this.sim.streak), style: net.info?.juego === 'versus' ? 'versus' : this.sim.night ? 'noche' : 'dia' });
   }
 
   // ---------------------------------------------------------------- red

@@ -631,6 +631,20 @@ paradas la plancha y la freidora con pedidos esperando (y los clientes sin atend
 momento fue entre 1:00 y 1:30…») y lo que hizo cada cocinero. En la campaña, el cierre del día trae un consejo.
 Está en `shared/src/analysis.ts`.
 
+### Racha de días
+
+La primera ronda de cada día (en cualquier modo, conectado) cuenta para la **racha de días seguidos**: da experiencia
+del pase de regalo (20 el primer día, 10 más por cada día seguido, hasta 80) y sale un aviso. Si un día no se juega,
+vuelve a empezar. El menú recuerda la racha («¡Juega hoy para seguir tu racha de 5 días!»), y hay dos logros: 7 y 30
+días seguidos.
+
+### Música dinámica
+
+La música de la cocina va por capas según cómo va la ronda (`setMood` en `client/src/audio.ts`): con agobio (últimos
+segundos, un cliente a punto de irse o muchos esperando) entran los platillos y el bombo y sube el tempo; con la
+racha, el bajo doblado y las palmas (×1,5), una segunda voz (×2) y campanillas (×3). De noche suena en menor, más
+lenta y suave, y en el versus va más deprisa y con bombo desde el principio.
+
 ### Mando
 
 Se puede jugar con mando (Xbox, PlayStation o cualquiera con el mapeo estándar del navegador):

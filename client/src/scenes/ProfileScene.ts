@@ -107,6 +107,7 @@ export class ProfileScene extends Phaser.Scene {
       ['Días de campaña', String(st.days)],
       ['Concursos ganados', String(st.contestsWon)],
       ['Versus ganados', String(st.versusWins ?? 0)],
+      ['Racha de días', `${p.daily?.streak ?? 0} (mejor: ${st.bestDailyStreak ?? 0})`],
       ['Cosas quemadas', String(st.burnt)],
       ['Cocinando desde', new Date(p.since).toLocaleDateString('es-ES')],
     ];

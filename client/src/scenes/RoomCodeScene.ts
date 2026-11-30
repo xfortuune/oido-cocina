@@ -138,6 +138,22 @@ export class RoomCodeScene extends Phaser.Scene {
       onPress: () => this.go(newRoomCode(), false),
     });
     y += 66 * s;
+    // Partida rápida: con quien esté buscando ahora mismo (no hace falta código).
+    if (!campaign) {
+      new Button(this, W / 2, y + 24 * s, {
+        w: boxW,
+        h: 48 * s,
+        color: COLORS.blue,
+        label: 'Partida rápida con desconocidos',
+        fontSize: 17 * s,
+        onPress: () => {
+          this.codeInput?.destroy();
+          this.codeInput = null;
+          this.scene.start('lobby', { modo: this.modo, versus: this.target === 'versus', publica: true });
+        },
+      });
+      y += 58 * s;
+    }
     txt(this, W / 2, y, campaign ? 'Tus amigos se unen con el código del restaurante.' : 'Te dará un código para que tus amigos se unan.', 13 * s, {
       color: '#fff4dcaa',
       align: 'center',
@@ -155,14 +171,35 @@ export class RoomCodeScene extends Phaser.Scene {
     this.codeInput.el.style.textTransform = 'uppercase';
     this.codeInput.el.placeholder = 'ABCDE';
     this.codeInput.place(this, x0 + boxW / 2 - 90 * s, y + 42 * s, 180 * s, 44 * s, 26 * s);
-    new Button(this, W / 2, y + panelH - 30 * s, {
-      w: Math.min(200 * s, boxW - 40),
+    const bw = campaign ? Math.min(200 * s, boxW - 40) : Math.min(150 * s, (boxW - 50) / 2);
+    new Button(this, campaign ? W / 2 : W / 2 - bw / 2 - 6, y + panelH - 30 * s, {
+      w: bw,
       h: 42 * s,
       color: this.busy ? 0x8a8a8a : COLORS.blue,
       label: 'Unirse',
       fontSize: 18 * s,
       onPress: () => !this.busy && void this.joinWith(),
     });
+    // Mirar una partida de amigos (espectador).
+    if (!campaign)
+      new Button(this, W / 2 + bw / 2 + 6, y + panelH - 30 * s, {
+        w: bw,
+        h: 42 * s,
+        color: 0x8d6e63,
+        label: 'Solo mirar',
+        fontSize: 18 * s,
+        onPress: () => {
+          const code = cleanRoomCode(this.codeInput?.value ?? '');
+          if (code.length !== 5) {
+            this.status = 'El código tiene 5 letras.';
+            this.build();
+            return;
+          }
+          this.codeInput?.destroy();
+          this.codeInput = null;
+          this.scene.start('mirar', { sala: code });
+        },
+      });
     y += panelH + 14 * s;
     if (this.status) {
       txt(this, W / 2, y, this.status, 15 * s, { color: '#ffc93c', align: 'center', wordWrap: { width: boxW } }).setOrigin(0.5, 0);

@@ -618,7 +618,8 @@ export class KitchenScene extends Phaser.Scene {
     this.leaving = true;
     this.time.delayedCall(delay, () => {
       this.scene.stop('hud');
-      this.scene.start(scene);
+      // Los espectadores vuelven a su pantalla (no eligen habilidades ni compran).
+      this.scene.start(net.spectator ? 'mirar' : scene);
     });
   }
 

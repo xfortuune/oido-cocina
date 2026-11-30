@@ -16,6 +16,7 @@ import { SummaryScene } from './scenes/SummaryScene';
 import { OverlayScene } from './scenes/OverlayScene';
 import { ProfileScene } from './scenes/ProfileScene';
 import { RoomCodeScene } from './scenes/RoomCodeScene';
+import { SpectateScene } from './scenes/SpectateScene';
 import { initNative } from './native';
 import { track } from './telemetry';
 
@@ -38,7 +39,7 @@ async function start(): Promise<void> {
     // Los avatares vienen de cdn.discordapp.com: hace falta CORS para usarlos como textura.
     loader: { crossOrigin: 'anonymous' },
     // El orden importa: el HUD se dibuja encima de la cocina.
-    scene: [MenuScene, LobbyScene, KitchenScene, HudScene, SummaryScene, PerkScene, ShopScene, RankingScene, LookScene, CampaignScene, ProfileScene, RoomCodeScene, OverlayScene],
+    scene: [MenuScene, LobbyScene, KitchenScene, HudScene, SummaryScene, PerkScene, ShopScene, RankingScene, LookScene, CampaignScene, ProfileScene, RoomCodeScene, SpectateScene, OverlayScene],
   });
   startPresence();
   void initNative(game);

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { Server, WebSocketTransport } from 'colyseus';
+import { matchMaker, Server, WebSocketTransport } from 'colyseus';
 import { ROOM_NAME } from '@hora-punta/shared';
 import { discordConfig, exchangeCode } from './discord.ts';
 import { KitchenRoom } from './KitchenRoom.ts';
@@ -76,6 +76,15 @@ const server = new Server({
         return;
       }
       res.json(funnel(Number(req.query.dias) || 30));
+    });
+
+    // Partida rápida: una sala pública con sitio que aún no haya empezado, o una nueva.
+    app.get('/api/buscar', async (req, res) => {
+      const juego = req.query.juego === 'versus' ? 'versus' : 'desafio';
+      const modo = Math.max(2, Math.min(4, Number(req.query.modo) || 2));
+      const rooms = await matchMaker.query({ name: ROOM_NAME });
+      const open = rooms.find((r) => r.metadata?.publica && r.metadata.abierta && r.metadata.juego === juego && (juego === 'versus' || r.metadata.modo === modo));
+      res.json({ sala: open?.metadata.sala ?? `publica-${juego}-${modo}-${Math.random().toString(36).slice(2, 8)}` });
     });
 
     // Ranking de récords de un grupo (servidor o canal de Discord).

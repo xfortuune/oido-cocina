@@ -232,7 +232,9 @@ export type SimEvent =
   | { type: 'spill'; x: number; y: number }
   | { type: 'clean'; x: number; y: number; left: number }
   /** Versus: el otro equipo ha servido antes a este cliente. */
-  | { type: 'stolen'; orderId: number; slot: number };
+  | { type: 'stolen'; orderId: number; slot: number }
+  /** Un espectador anima (o hace una trastada). */
+  | { type: 'cheer'; kind: 'propina' | 'aplauso' | 'prisa'; name: string };
 
 export type EndReason = 'time' | 'reputation';
 
@@ -1340,6 +1342,20 @@ export class KitchenSim {
     };
     this.orders.push(order);
     this.events.push({ type: 'newOrder', orderId: order.id });
+  }
+
+  /** Un espectador: propina (+5), aplauso (+2 de reputación) o le manda un cliente con prisa ahora mismo. */
+  cheer(kind: 'propina' | 'aplauso' | 'prisa', name: string): void {
+    if (this.ended) return;
+    if (kind === 'propina') this.money += 5;
+    else if (kind === 'aplauso') this.reputation = Math.min(CONFIG.maxReputation, this.reputation + 2);
+    else {
+      const o = this.spawnOrder(undefined, false);
+      if (!o) return;
+      const t = o.maxPatience * 0.65;
+      this.injectOrder({ ...o, mood: 'prisa', layers: undefined, note: undefined, patience: t, maxPatience: t });
+    }
+    this.events.push({ type: 'cheer', kind, name });
   }
 
   // ---------------------------------------------------------------- análisis de la ronda

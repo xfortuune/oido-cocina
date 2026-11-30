@@ -46,6 +46,7 @@
 //   'unlock'   HatId: (solo a quien la compra) ropa especial desbloqueada para siempre
 //   'perfil'   Profile: (solo a cada uno) su perfil, al entrar y tras cada ronda
 //   'vs'       VersusScore[]: marcador del versus (unas veces por segundo)
+//   'animo'    Cheer: (espectadores) propina, aplauso o un cliente con prisa
 //   'logro'    { id, name, description }[]: (solo a cada uno) logros recién conseguidos
 
 import type { Campaign } from './campaign';
@@ -77,7 +78,15 @@ export interface JoinOptions {
   modo?: number;
   /** Identificador del dispositivo (perfil y formación sin cuenta de Discord). */
   deviceId?: string;
+  /** Partida rápida con desconocidos (sala pública). */
+  publica?: boolean;
+  /** Entrar solo a mirar (espectador). */
+  espectador?: boolean;
 }
+
+/** Lo que pueden hacer los espectadores: propina (+5 monedas), aplauso (+2 de reputación) o un cliente con prisa. */
+export type Cheer = 'propina' | 'aplauso' | 'prisa';
+export const CHEER_COOLDOWN: Record<Cheer, number> = { propina: 20, aplauso: 10, prisa: 40 };
 
 /**
  * Reparto de puestos según el número de jugadores (en orden de llegada).
@@ -179,6 +188,9 @@ export interface RoomInfo {
   juego: Juego;
   /** Solo en la campaña: el restaurante del grupo. */
   campana: Campaign | null;
+  /** Quién está mirando (espectadores) y si es una partida pública. */
+  espectadores?: string[];
+  publica?: boolean;
 }
 
 export interface RankingEntry {

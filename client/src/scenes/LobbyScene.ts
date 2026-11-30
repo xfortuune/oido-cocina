@@ -9,6 +9,7 @@ import { addAvatar, loadAvatars } from '../ui/avatars';
 import { Button } from '../ui/Button';
 import { NameInput } from '../ui/NameInput';
 import { shareText } from '../share';
+import { apiUrl } from '../platform';
 
 /** Textura del puesto que representa cada rol en su tarjeta. */
 const ROLE_TILES: Record<Role, string> = {
@@ -41,12 +42,20 @@ export class LobbyScene extends Phaser.Scene {
   private sala = '';
   private joinOnly = false;
   private shareNote = '';
+  /** Partida rápida con desconocidos. */
+  private publica = false;
 
   constructor() {
     super('lobby');
   }
 
-  init(data: { modo?: number; versus?: boolean; sala?: string; join?: boolean }): void {
+  init(data: { modo?: number; versus?: boolean; sala?: string; join?: boolean; publica?: boolean }): void {
+    // Entrando de nuevo (desde el menú o los códigos) se decide si es pública; volviendo del resumen, se sigue igual.
+    if (data && Object.keys(data).length) this.publica = !!data.publica;
+    if (data?.publica) {
+      this.sala = '';
+      this.joinOnly = false;
+    }
     if (data?.sala) {
       this.sala = data.sala;
       this.joinOnly = !!data.join;
@@ -106,14 +115,20 @@ export class LobbyScene extends Phaser.Scene {
     try {
       const { join } = await getIdentity(savedName);
       // Una partida de un jugador es privada: sala propia aunque estés en un canal de voz con más gente.
-      const sala = this.modo === 1 && !this.versus ? `${join.sala}-solo-${Math.random().toString(36).slice(2, 8)}` : this.sala || join.sala;
+      // Partida rápida: el servidor dice a qué sala pública ir (una con sitio, o una nueva).
+      const publicSala = this.publica ? await findPublicRoom(this.versus, this.modo) : '';
+      const sala = this.publica
+        ? publicSala
+        : this.modo === 1 && !this.versus
+          ? `${join.sala}-solo-${Math.random().toString(36).slice(2, 8)}`
+          : this.sala || join.sala;
       // En solitario se puede jugar sin conexión (si el servidor no responde, la partida va en el dispositivo).
       if (this.modo === 1 && !this.versus && !isInDiscord()) {
         await net.connectSolo({ ...join, sala, modo: 1 });
         this.status = '';
         return;
       }
-      await net.connect({ ...join, sala, modo: this.versus ? 2 : this.modo, ...(this.versus ? { juego: 'versus' as const } : {}) }, this.joinOnly && this.modo !== 1);
+      await net.connect({ ...join, sala, modo: this.versus ? 2 : this.modo, publica: this.publica, ...(this.versus ? { juego: 'versus' as const } : {}) }, this.joinOnly && this.modo !== 1);
       this.status = '';
     } catch (err) {
       console.error(err);
@@ -365,6 +380,10 @@ export class LobbyScene extends Phaser.Scene {
 
   /** Fuera de Discord: el código de la sala, grande, para dictarlo o compartirlo. */
   private roomCode(info: RoomInfo, W: number, y: number, s: number): number {
+    if (info.publica) {
+      txt(this, W / 2, y, 'Partida rápida: cocineros de cualquier sitio', 17 * s, { color: '#7ee081' }).setOrigin(0.5, 0);
+      return y + 26 * s;
+    }
     if (isInDiscord() || !this.sala || info.sala !== this.sala) return y;
     const t = txt(this, W / 2 - 60 * s, y, `Código: ${this.sala}`, 24 * s, { color: '#ffc93c', stroke: '#2b1d14', strokeThickness: 5 }).setOrigin(0.5, 0);
     new Button(this, W / 2 - 60 * s + t.width / 2 + 70 * s, y + t.height / 2, {
@@ -534,4 +553,10 @@ function explainError(err: unknown): string {
   }
   if (/fetch|network|ECONNREFUSED/i.test(msg)) return 'No se llega al servidor. Revisa la conexión o la dirección.';
   return `${msg || 'Error desconocido'}${code !== undefined ? ` (código ${code})` : ''}`;
+}
+
+async function findPublicRoom(versus: boolean, modo: number): Promise<string> {
+  const res = await fetch(apiUrl(`/api/buscar?juego=${versus ? 'versus' : 'desafio'}&modo=${modo}`));
+  const { sala } = (await res.json()) as { sala: string };
+  return sala;
 }

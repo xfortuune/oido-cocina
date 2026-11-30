@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TEAMS, WEATHER, weatherOf, weatherDay, holidayOf, EMOTES, INCIDENTS, orderLayers, streakMult, formatDuration, getPerk, getRecipe, getStock, newRecipesAt, weekday, CRATE_STOCK, ROLE_NAMES, type EmoteMessage, type Order, type OrderPart, type SimEvent } from '@hora-punta/shared';
+import { CHEER_COOLDOWN, TEAMS, WEATHER, weatherOf, weatherDay, holidayOf, EMOTES, INCIDENTS, orderLayers, streakMult, formatDuration, getPerk, getRecipe, getStock, newRecipesAt, weekday, CRATE_STOCK, ROLE_NAMES, type EmoteMessage, type Order, type OrderPart, type SimEvent } from '@hora-punta/shared';
 import { audio } from '../audio';
 import { addSoundToggle } from '../ui/SoundToggle';
 import { Button } from '../ui/Button';
@@ -67,6 +67,8 @@ export class HudScene extends Phaser.Scene {
 
   private stick?: { base: Phaser.GameObjects.Graphics; knob: Phaser.GameObjects.Graphics; cx: number; cy: number; r: number; homeX: number; homeY: number };
   private actionBtn?: Phaser.GameObjects.Container;
+  /** Espectador: cuándo puede volver a animar con cada cosa. */
+  private cheerAt: Record<string, number> = {};
   private stickPointer: number | null = null;
 
   constructor() {
@@ -271,8 +273,14 @@ export class HudScene extends Phaser.Scene {
       .setData('ui', true)
       .setInteractive({ useHandCursor: true });
     pauseBtn.on('pointerdown', () => this.onEscape());
+    // Los espectadores no pausan ni hacen gestos: solo el altavoz, a la izquierda de su barra.
+    if (net.spectator) {
+      pauseBtn.destroy();
+      if (L.controls) addSoundToggle(this, L.controls.x + 22, L.controls.y + 20, 3, 30).setData('ui', true);
+      else addSoundToggle(this, L.kitchen.x + L.kitchen.w - 18, L.kitchen.y + L.kitchen.h - 14, 2, 30);
+    }
     // Altavoz: en el móvil, entre el joystick y el botón; en el PC, abajo a la derecha de la cocina.
-    if (L.controls) {
+    else if (L.controls) {
       // En horizontal los controles tapan la cocina: los iconos van en columna, bajo la pausa.
       const [sx, sy, cx2, cy2] = L.portrait
         ? [L.controls.x + L.controls.w / 2 + 24, L.controls.y + 20, L.controls.x + L.controls.w / 2 - 24, L.controls.y + 20]
@@ -312,7 +320,8 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setDepth(5);
 
-    if (L.controls) this.buildControls(L.controls, L.portrait);
+    if (net.spectator) this.buildSpectatorBar(L);
+    else if (L.controls) this.buildControls(L.controls, L.portrait);
     else {
       this.hintText = txt(this, L.W / 2, L.H - 4, '', 14, { color: '#fff4dcaa' }).setOrigin(0.5, 1);
     }
@@ -628,6 +637,42 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: [title, sub], alpha: 0, delay: 3200, duration: 500, onComplete: () => { title.destroy(); sub.destroy(); } });
   }
 
+  /** Espectador: en vez de joystick, tres botones para animar (cada uno con su espera). */
+  private buildSpectatorBar(L: ScreenLayout): void {
+    const area = L.controls ?? { x: 0, y: L.H - 70, w: L.W, h: 70 };
+    const g = this.add.graphics();
+    g.fillStyle(0x2b1d14, 0.75).fillRect(area.x, area.y, area.w, area.h);
+    const s = clamp(Math.min(L.W / 480, L.H / 760), 0.7, 1.3);
+    txt(this, L.W / 2, area.y + 8, `Estás mirando${net.info?.espectadores?.length ? ` (${net.info.espectadores.length} mirando)` : ''}`, 14 * s, { color: '#fff4dc' }).setOrigin(0.5, 0);
+    const opts: [string, string, number, number][] = [
+      ['propina', 'Propina +5', COLORS.green, CHEER_COOLDOWN.propina],
+      ['aplauso', 'Aplauso', COLORS.blue, CHEER_COOLDOWN.aplauso],
+      ['prisa', 'Cliente con prisa', COLORS.red, CHEER_COOLDOWN.prisa],
+    ];
+    const bw = Math.min((area.w - 40) / 3, 170);
+    const by = area.y + Math.min(area.h * 0.55, 60 * s);
+    opts.forEach(([kind, label, color, wait], i) => {
+      const x = L.W / 2 + (i - 1) * (bw + 10);
+      const left = Math.max(0, Math.ceil(((this.cheerAt[kind] ?? 0) - this.time.now) / 1000));
+      new Button(this, x, by, {
+        w: bw,
+        h: 44 * s,
+        color: left ? 0x6b5a4a : color,
+        label: left ? `${label} (${left})` : label,
+        fontSize: 14 * s,
+        onPress: () => {
+          if ((this.cheerAt[kind] ?? 0) > this.time.now) return;
+          this.cheerAt[kind] = this.time.now + wait * 1000;
+          net.cheer(kind);
+          this.build();
+          // Volver a dibujar cuando se acabe la espera.
+          this.time.delayedCall(wait * 1000 + 50, () => this.build());
+        },
+      }).setData('ui', true);
+    });
+    new Button(this, L.W - 70, area.y + 18, { w: 120, h: 28, color: COLORS.orange, label: 'Dejar de mirar', fontSize: 13, onPress: () => this.kitchen.quitToMenu() }).setData('ui', true);
+  }
+
   /**
    * Controles táctiles al estilo de los juegos de acción del móvil: el joystick aparece donde pones el pulgar
    * en la mitad izquierda (y se mueve contigo si te pasas), y toda la mitad derecha es el botón de acción.
@@ -914,6 +959,13 @@ export class HudScene extends Phaser.Scene {
 
   private onSimEvent(ev: SimEvent): void {
     switch (ev.type) {
+      case 'cheer': {
+        const L = this.L;
+        const msg = ev.kind === 'propina' ? `¡${ev.name} os da una propina! +5` : ev.kind === 'aplauso' ? `¡${ev.name} aplaude! +2 de reputación` : `¡${ev.name} os manda un cliente con prisa!`;
+        this.popup(L.kitchen.x + L.kitchen.w / 2, L.kitchen.y + 40, msg, ev.kind === 'prisa' ? '#ff8a73' : '#ffc93c');
+        audio.sfx(ev.kind === 'prisa' ? 'alarm' : 'coin');
+        break;
+      }
       case 'stolen': {
         const at = this.kitchen.worldToScreen(...this.kitchen.slotPos(ev.slot));
         this.popup(at.x, at.y, '¡Se lo lleva el otro equipo!', '#ff8a73');

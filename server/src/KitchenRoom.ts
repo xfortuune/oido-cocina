@@ -72,6 +72,8 @@ import {
   signSupplier,
   type RoundRecord,
   type VersusScore,
+  type Cheer,
+  CHEER_COOLDOWN,
 } from '@hora-punta/shared';
 import { discordConfig, fetchUser, type DiscordUser } from './discord.ts';
 import { campaignExists, loadCampaign, saveCampaign } from './campaignStore.ts';
@@ -93,7 +95,12 @@ function discordUser(client: Client): DiscordUser | null {
  * Los clientes solo mandan la posición de su cocinero (validada) y cuándo pulsan.
  */
 export class KitchenRoom extends Room {
-  maxClients = MAX_PLAYERS;
+  // Hasta 4 cocineros y unos cuantos espectadores.
+  maxClients = MAX_PLAYERS + 8;
+  /** Espectadores: nombre y cuándo pueden volver a animar. */
+  private spectators = new Map<string, { name: string; next: Record<string, number> }>();
+  /** Partida rápida con desconocidos (la encuentra el buscador mientras esté en la sala y quede sitio). */
+  private publica = false;
 
   private phase: RoomPhase = 'lobby';
   private sala = '';
@@ -139,6 +146,14 @@ export class KitchenRoom extends Room {
   private serviceQuality = 0;
 
   onCreate(options: JoinOptions): void {
+    // Los espectadores solo pueden saludar y animar: el resto de mensajes suyos se ignoran.
+    const on = this.onMessage.bind(this) as (type: string, cb: (client: Client, message: unknown) => void) => void;
+    this.onMessage = ((type: string, cb: (client: Client, message: unknown) => void) =>
+      on(type, (client, message) => {
+        if (this.spectators.has(client.sessionId) && type !== 'hello' && type !== 'animo') return;
+        cb(client, message);
+      })) as unknown as typeof this.onMessage;
+    this.publica = !!options.publica && options.juego !== 'campana';
     this.sala = String(options.sala ?? 'local');
     this.modo = clampModo(options.modo);
     const turno = Number(options.turno);
@@ -252,6 +267,18 @@ export class KitchenRoom extends Room {
       this.broadcastRoom();
     });
 
+    // Espectadores: propina, aplauso o un cliente con prisa (cada cosa con su espera).
+    this.onMessage('animo', (client, kind: Cheer) => {
+      const sp = this.spectators.get(client.sessionId);
+      if (!sp || this.phase !== 'playing' || !(kind in CHEER_COOLDOWN)) return;
+      const now = Date.now();
+      if ((sp.next[kind] ?? 0) > now) return;
+      sp.next[kind] = now + CHEER_COOLDOWN[kind] * 1000;
+      // En el versus, a la cocina de un equipo al azar.
+      const sim = this.juego === 'versus' && this.simB && Math.random() < 0.5 ? this.simB : this.sim;
+      sim?.cheer(kind, sp.name);
+    });
+
     this.setSimulationInterval((dt) => this.tick(dt), TICK_MS);
   }
 
@@ -273,6 +300,15 @@ export class KitchenRoom extends Room {
   }
 
   onJoin(client: Client, options: JoinOptions): void {
+    // Espectador: mira y anima, sin cocinar (no en la campaña).
+    if (options.espectador && this.juego !== 'campana') {
+      const name = (discordUser(client)?.name ?? String(options.name ?? '').trim().slice(0, 20)) || 'Espectador';
+      this.spectators.set(client.sessionId, { name, next: {} });
+      this.broadcastRoom();
+      if (this.summary) client.send('summary', this.summary);
+      return;
+    }
+    if (this.members.size >= MAX_PLAYERS) throw new ServerError(4002, 'La sala está llena');
     const used = new Set([...this.members.values()].map((m) => m.color));
     const color = [0, 1, 2, 3].find((c) => !used.has(c)) ?? 0;
     const user = discordUser(client);
@@ -328,6 +364,10 @@ export class KitchenRoom extends Room {
   }
 
   onLeave(client: Client): void {
+    if (this.spectators.delete(client.sessionId)) {
+      this.broadcastRoom();
+      return;
+    }
     const leaving = this.members.get(client.sessionId);
     this.members.delete(client.sessionId);
     this.sim?.removePlayer(client.sessionId);
@@ -947,10 +987,22 @@ export class KitchenRoom extends Room {
       estilo: this.estilo,
       juego: this.juego,
       campana: this.campana,
+      espectadores: [...this.spectators.values()].map((s) => s.name),
+      publica: this.publica,
     };
   }
 
   private broadcastRoom(): void {
+    // Partida pública: el buscador (/api/buscar) mira si está en la sala y si queda sitio.
+    if (this.publica) {
+      void this.setMetadata({
+        publica: true,
+        sala: this.sala,
+        juego: this.juego,
+        modo: this.modo,
+        abierta: this.phase === 'lobby' && this.members.size < (this.juego === 'versus' ? MAX_PLAYERS : this.modo),
+      });
+    }
     this.broadcast('room', this.roomInfo());
   }
 }

@@ -404,4 +404,31 @@ await chef.room.leave();
   await va.room.leave();
   await vb.room.leave();
 }
+// Partida rápida con desconocidos y espectadores.
+{
+  const find = async () => (await (await fetch(`${URL.replace('ws', 'http')}/api/buscar?juego=desafio&modo=2`)).json()).sala;
+  const p1 = await bot('Pía', { sala: await find(), publica: true, modo: 2, turno: 20 });
+  await wait(300);
+  const p2 = await bot('Pol', { sala: await find(), publica: true, modo: 2, turno: 20 });
+  await wait(300);
+  const p3 = await bot('Pepa', { sala: await find(), publica: true, modo: 2, turno: 20 });
+  await wait(400);
+  check(p1.info.publica && p1.info.members.length === 2 && p3.info.members.length === 1, `Partida rápida: dos juntos (${p1.info.members.map((m) => m.name)}) y la tercera en otra sala`);
+  const sp = await bot('Sofía', { sala: p1.info.sala, espectador: true, modo: 2, turno: 20 });
+  await wait(300);
+  check(p1.info.espectadores?.includes('Sofía') && p1.info.members.length === 2, `Espectadora mirando (${p1.info.espectadores})`);
+  sp.room.send('start');
+  await wait(300);
+  check(p1.info.phase === 'lobby', 'La espectadora no puede empezar la partida');
+  p1.room.send('start');
+  while (!p1.snap) await wait(100);
+  const money0 = p1.snap.money;
+  sp.room.send('animo', 'propina');
+  await wait(400);
+  check(p1.events.some((e) => e.type === 'cheer' && e.name === 'Sofía') && p1.snap.money >= money0 + 5, 'La espectadora da una propina (+5)');
+  sp.room.send('animo', 'propina');
+  await wait(300);
+  check(p1.events.filter((e) => e.type === 'cheer').length === 1, 'La segunda propina tiene que esperar');
+  for (const b of [p1, p2, p3, sp]) await b.room.leave();
+}
 process.exit(0);

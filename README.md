@@ -353,6 +353,16 @@ guardado en el móvil o el navegador). En solitario no hace falta código.
   mitad izquierda (y te sigue si te pasas del borde) y toda la mitad derecha es el botón de acción. En horizontal,
   los controles van sobre la cocina y los iconos (pausa, gestos, sonido) en columna a la izquierda.
 
+### Partida rápida y espectadores
+
+- **Partida rápida con desconocidos** (Desafío de 2-4 o versus, fuera de Discord): en la pantalla de códigos,
+  «Partida rápida con desconocidos». El servidor (`/api/buscar`) busca una sala pública que esté en la sala de espera y
+  tenga sitio, o abre una nueva. Solo hay gestos, no chat libre.
+- **Espectadores**: con el código de una sala, «Solo mirar» (Desafío o versus). Se ve la cocina en directo y, en vez del
+  joystick, tres botones para animar: **propina** (+5 monedas, cada 20 s), **aplauso** (+2 de reputación, cada 10 s)
+  o una trastada, **cliente con prisa** (cada 40 s). Los que cocinan ven quién ha sido. Hasta 8 espectadores por
+  sala; el servidor ignora cualquier otra cosa que manden.
+
 ### Android
 
 - El proyecto está en `client/android` (Capacitor 8). `npm run android` compila el juego y lo copia a la app; luego

@@ -35,6 +35,8 @@ class Net extends Phaser.Events.EventEmitter {
   private room: Room | RoomLike | null = null;
   /** Jugando sin conexión (Desafío en solitario en el propio dispositivo). */
   offline = false;
+  /** Solo mirando (espectador). */
+  spectator = false;
   info: RoomInfo | null = null;
   snapshot: SimSnapshot | null = null;
   summary: SummaryInfo | null = null;
@@ -78,6 +80,7 @@ class Net extends Phaser.Events.EventEmitter {
       return;
     }
     this.offline = false;
+    this.spectator = !!options.espectador;
     this.wire(room);
   }
 
@@ -168,6 +171,7 @@ class Net extends Phaser.Events.EventEmitter {
     const room = this.room;
     this.room = null;
     this.offline = false;
+    this.spectator = false;
     this.info = null;
     this.snapshot = null;
     this.summary = null;
@@ -197,6 +201,11 @@ class Net extends Phaser.Events.EventEmitter {
 
   setModo(modo: number): void {
     this.room?.send('modo', modo);
+  }
+
+  /** Espectador: propina, aplauso o un cliente con prisa. */
+  cheer(kind: string): void {
+    this.room?.send('animo', kind);
   }
 
   /** Versus: cambiarse al otro equipo. */

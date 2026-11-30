@@ -107,6 +107,12 @@ export class LobbyScene extends Phaser.Scene {
       const { join } = await getIdentity(savedName);
       // Una partida de un jugador es privada: sala propia aunque estés en un canal de voz con más gente.
       const sala = this.modo === 1 && !this.versus ? `${join.sala}-solo-${Math.random().toString(36).slice(2, 8)}` : this.sala || join.sala;
+      // En solitario se puede jugar sin conexión (si el servidor no responde, la partida va en el dispositivo).
+      if (this.modo === 1 && !this.versus && !isInDiscord()) {
+        await net.connectSolo({ ...join, sala, modo: 1 });
+        this.status = '';
+        return;
+      }
       await net.connect({ ...join, sala, modo: this.versus ? 2 : this.modo, ...(this.versus ? { juego: 'versus' as const } : {}) }, this.joinOnly && this.modo !== 1);
       this.status = '';
     } catch (err) {

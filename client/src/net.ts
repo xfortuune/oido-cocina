@@ -20,6 +20,7 @@ import {
   type VersusScore,
 } from '@hora-punta/shared';
 import { deviceId, SERVER_URL } from './platform';
+import { OfflineRoom, type RoomLike } from './offline';
 
 /**
  * Eventos que emite:
@@ -30,7 +31,9 @@ import { deviceId, SERVER_URL } from './platform';
  *   'left'               (conexión perdida del todo)
  */
 class Net extends Phaser.Events.EventEmitter {
-  private room: Room | null = null;
+  private room: Room | RoomLike | null = null;
+  /** Jugando sin conexión (Desafío en solitario en el propio dispositivo). */
+  offline = false;
   info: RoomInfo | null = null;
   snapshot: SimSnapshot | null = null;
   summary: SummaryInfo | null = null;
@@ -68,27 +71,60 @@ class Net extends Phaser.Events.EventEmitter {
         });
     const opts = { ...options, look: options.look ?? savedLook(), deviceId: deviceId() };
     const room = onlyJoin ? await client.join(ROOM_NAME, opts) : await client.joinOrCreate(ROOM_NAME, opts);
+    // Mientras se esperaba, se ha empezado a jugar sin conexión: esta sala ya no hace falta.
+    if (this.room) {
+      void room.leave(true);
+      return;
+    }
+    this.offline = false;
+    this.wire(room);
+  }
+
+  /**
+   * Desafío en solitario: con el servidor si responde a tiempo; si no (sin internet, servidor caído), en el
+   * propio dispositivo. Devuelve si se juega sin conexión.
+   */
+  async connectSolo(options: JoinOptions, waitMs = 6000): Promise<boolean> {
+    if (this.room) return this.offline;
+    const online = this.connect(options).then(() => true);
+    const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), waitMs));
+    const ok = await Promise.race([online.catch(() => false), timeout]);
+    if (ok && this.room) return false;
+    this.offline = true;
+    this.wire(new OfflineRoom({ ...options, look: options.look ?? savedLook() }));
+    return true;
+  }
+
+  private wire(room: Room | RoomLike): void {
     this.room = room;
-    room.onMessage('room', (info: RoomInfo) => {
-      this.info = info;
-      // Fuera de la cocina la última instantánea ya no vale (sería de la ronda anterior).
-      if (info.phase !== 'playing') this.snapshot = null;
-      this.emit('room', info);
-    });
-    room.onMessage('snap', (snap: SimSnapshot) => {
-      this.snapshot = snap;
+    room.onMessage('room', (info: unknown) => this.onRoomInfo(info as RoomInfo));
+    room.onMessage('snap', (snap: unknown) => {
+      this.snapshot = snap as SimSnapshot;
       this.emit('snap', snap);
     });
-    room.onMessage('events', (events: SimEvent[]) => this.emit('events', events));
-    room.onMessage('bought', (id: string) => this.emit('bought', id));
-    room.onMessage('sorpresa', (text: string) => this.emit('sorpresa', text));
+    this.wireRest(room);
+  }
+
+  private onRoomInfo(info: RoomInfo): void {
+    this.info = info;
+    // Fuera de la cocina la última instantánea ya no vale (sería de la ronda anterior).
+    if (info.phase !== 'playing') this.snapshot = null;
+    this.emit('room', info);
+  }
+
+  /** El resto de mensajes de la sala (igual con el servidor o sin conexión). */
+  private wireRest(room: Room | RoomLike): void {
+    const on = <T>(type: string, cb: (payload: T) => void) => room.onMessage(type, (p: unknown) => cb(p as T));
+    on('events', (events: SimEvent[]) => this.emit('events', events));
+    on('bought', (id: string) => this.emit('bought', id));
+    on('sorpresa', (text: string) => this.emit('sorpresa', text));
     // Ropa especial comprada en la tienda: se guarda para siempre en este navegador.
-    room.onMessage('unlock', (hat: string) => {
+    on('unlock', (hat: string) => {
       saveOwnedHat(hat);
       this.emit('unlock', hat);
     });
     // Perfil y logros: se guarda una copia para enseñarlo desde el menú sin conexión.
-    room.onMessage('perfil', (p: Profile) => {
+    on('perfil', (p: Profile) => {
       this.profile = p;
       try {
         localStorage.setItem('horaPunta.perfil', JSON.stringify(p));
@@ -97,13 +133,13 @@ class Net extends Phaser.Events.EventEmitter {
       }
       this.emit('perfil', p);
     });
-    room.onMessage('vs', (vs: VersusScore[]) => {
+    on('vs', (vs: VersusScore[]) => {
       this.vs = vs;
       this.emit('vs', vs);
     });
-    room.onMessage('logro', (list: { id: string; name: string; description: string }[]) => this.emit('logro', list));
-    room.onMessage('emote', (msg: EmoteMessage) => this.emit('emote', msg));
-    room.onMessage('summary', (summary: SummaryInfo) => {
+    on('logro', (list: { id: string; name: string; description: string }[]) => this.emit('logro', list));
+    on('emote', (msg: EmoteMessage) => this.emit('emote', msg));
+    on('summary', (summary: SummaryInfo) => {
       this.summary = summary;
       saveRecord(summary.passed ? summary.level : summary.level - 1);
       this.emit('summary', summary);
@@ -121,6 +157,7 @@ class Net extends Phaser.Events.EventEmitter {
   async leave(): Promise<void> {
     const room = this.room;
     this.room = null;
+    this.offline = false;
     this.info = null;
     this.snapshot = null;
     this.summary = null;

@@ -64,7 +64,8 @@ export class HudScene extends Phaser.Scene {
   /** Avatar de Discord junto a cada nombre (si lo hay). */
   private tagAvatars = new Map<string, Phaser.GameObjects.Container>();
 
-  private stick?: { base: Phaser.GameObjects.Graphics; knob: Phaser.GameObjects.Graphics; cx: number; cy: number; r: number };
+  private stick?: { base: Phaser.GameObjects.Graphics; knob: Phaser.GameObjects.Graphics; cx: number; cy: number; r: number; homeX: number; homeY: number };
+  private actionBtn?: Phaser.GameObjects.Container;
   private stickPointer: number | null = null;
 
   constructor() {
@@ -143,7 +144,7 @@ export class HudScene extends Phaser.Scene {
     } else {
       const reached = sim.stats.served >= sim.goal;
       this.hud.served.setText(`${sim.stats.served}/${sim.goal}`).setColor(reached ? '#7ee081' : '#fff4dc');
-      this.levelText?.setText(`Nivel ${sim.level}${sim.night ? " · Turno de noche" : ""}${reached ? ' · ¡objetivo cumplido!' : ''}`);
+      this.levelText?.setText(`Nivel ${sim.level}${sim.night ? ' · Turno de noche' : ''}${reached ? ' · ¡objetivo cumplido!' : ''}${net.offline ? ' · sin conexión' : ''}`);
     }
     const perks = this.kitchen.localPlayer?.perks ?? [];
     const perksKey = perks.join(',');
@@ -271,9 +272,13 @@ export class HudScene extends Phaser.Scene {
     pauseBtn.on('pointerdown', () => this.onEscape());
     // Altavoz: en el móvil, entre el joystick y el botón; en el PC, abajo a la derecha de la cocina.
     if (L.controls) {
-      addSoundToggle(this, L.controls.x + L.controls.w / 2 + 24, L.controls.y + 20, 3, 30).setData('ui', true);
+      // En horizontal los controles tapan la cocina: los iconos van en columna, bajo la pausa.
+      const [sx, sy, cx2, cy2] = L.portrait
+        ? [L.controls.x + L.controls.w / 2 + 24, L.controls.y + 20, L.controls.x + L.controls.w / 2 - 24, L.controls.y + 20]
+        : [L.controls.x + 22, L.controls.y + 100, L.controls.x + 22, L.controls.y + 60];
+      addSoundToggle(this, sx, sy, 3, 30).setData('ui', true);
       const chat = this.add
-        .image(L.controls.x + L.controls.w / 2 - 24, L.controls.y + 20, 'icon_chat')
+        .image(cx2, cy2, 'icon_chat')
         .setScale(3)
         .setDepth(30)
         .setData('ui', true)
@@ -615,41 +620,44 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: [title, sub], alpha: 0, delay: 3200, duration: 500, onComplete: () => { title.destroy(); sub.destroy(); } });
   }
 
-  /** Joystick a la izquierda y botón de acción a la derecha. */
+  /**
+   * Controles táctiles al estilo de los juegos de acción del móvil: el joystick aparece donde pones el pulgar
+   * en la mitad izquierda (y se mueve contigo si te pasas), y toda la mitad derecha es el botón de acción.
+   */
   private buildControls(c: Rect, portrait: boolean): void {
     if (portrait) {
       const g = this.add.graphics();
       g.fillStyle(0x2b1d14, 0.6).fillRect(c.x, c.y, c.w, c.h);
     }
     const r = Math.round(clamp(Math.min(c.h * 0.36, c.w * 0.2), 44, 80));
-    const cx = c.x + r + 28;
+    // En horizontal, algo más a la derecha para dejar sitio a los iconos de la izquierda.
+    const cx = c.x + r + (portrait ? 28 : 70);
     const cy = c.y + c.h / 2;
     const base = this.add.graphics();
-    base.fillStyle(0x000000, 0.35).fillCircle(cx, cy + 4, r);
-    base.fillStyle(0xfff4dc, 0.25).fillCircle(cx, cy, r);
-    base.lineStyle(4, 0x2b1d14, 0.8).strokeCircle(cx, cy, r);
+    base.fillStyle(0x000000, 0.35).fillCircle(0, 4, r);
+    base.fillStyle(0xfff4dc, 0.25).fillCircle(0, 0, r);
+    base.lineStyle(4, 0x2b1d14, 0.8).strokeCircle(0, 0, r);
+    base.setPosition(cx, cy).setAlpha(0.55);
     const knob = this.add.graphics();
     this.drawKnob(knob, r);
-    knob.setPosition(cx, cy);
-    this.stick = { base, knob, cx, cy, r };
+    knob.setPosition(cx, cy).setAlpha(0.55);
+    this.stick = { base, knob, cx, cy, r, homeX: cx, homeY: cy };
 
-    const br = Math.round(r * 0.95);
+    const br = Math.round(r * 1.05);
     const bx = c.x + c.w - br - 28;
-    const btn = this.add.graphics();
-    btn.fillStyle(0x000000, 0.35).fillCircle(bx, cy + 5, br);
-    btn.fillStyle(COLORS.orange).fillCircle(bx, cy, br);
-    btn.fillStyle(0xffffff, 0.3).fillCircle(bx - br * 0.25, cy - br * 0.3, br * 0.35);
-    btn.lineStyle(4, 0x2b1d14).strokeCircle(bx, cy, br);
+    const btn = this.add.container(bx, cy);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.35).fillCircle(0, 5, br);
+    bg.fillStyle(COLORS.orange).fillCircle(0, 0, br);
+    bg.fillStyle(0xffffff, 0.3).fillCircle(-br * 0.25, -br * 0.3, br * 0.35);
+    bg.lineStyle(4, 0x2b1d14).strokeCircle(0, 0, br);
+    btn.add(bg);
     this.actionLabel = txt(this, bx, cy, '', clamp(br * 0.36, 14, 26), {
       color: '#ffffff',
       stroke: '#2b1d14',
       strokeThickness: 4,
     }).setOrigin(0.5);
-    const zone = this.add.zone(bx, cy, br * 2.4, br * 2.4).setInteractive();
-    zone.on('pointerdown', () => {
-      this.kitchen.interact();
-      this.tweens.add({ targets: [btn, this.actionLabel], scale: { from: 0.92, to: 1 }, duration: 120 });
-    });
+    this.actionBtn = btn;
   }
 
   private drawKnob(g: Phaser.GameObjects.Graphics, r: number): void {
@@ -662,15 +670,34 @@ export class HudScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- joystick
 
+  /** Zona de los controles: la de abajo en vertical; en horizontal, todo lo que hay bajo las comandas. */
+  private controlZone(): Rect | null {
+    const c = this.L.controls;
+    if (!c) return null;
+    if (this.L.portrait) return c;
+    const top = this.L.tickets.y + this.L.tickets.h;
+    return { x: 0, y: top, w: this.L.W, h: this.L.H - top };
+  }
+
   private onPointerDown(p: Phaser.Input.Pointer): void {
     const s = this.stick;
-    if (!s || this.stickPointer !== null) return;
-    // Cualquier toque en la mitad izquierda de la zona de controles mueve el joystick.
-    const c = this.L.controls!;
-    if (p.y < c.y || p.x > c.x + c.w / 2) return;
-    // Los iconos de gestos y sonido no mueven el joystick.
-    if (this.input.hitTestPointer(p).some((o) => o.getData('ui'))) return;
+    const z = this.controlZone();
+    if (!s || !z || p.y < z.y || net.paused) return;
+    // Si se toca un botón o icono del HUD (pausa, gestos, sonido, tutorial…), no es el joystick ni la acción.
+    if (this.input.hitTestPointer(p).length) return;
+    if (p.x > z.x + z.w / 2) {
+      // Mitad derecha: acción.
+      this.kitchen.interact();
+      if (this.actionBtn) this.tweens.add({ targets: [this.actionBtn, this.actionLabel], scale: { from: 0.88, to: 1 }, duration: 120 });
+      return;
+    }
+    if (this.stickPointer !== null) return;
+    // Mitad izquierda: el joystick aparece bajo el pulgar.
     this.stickPointer = p.id;
+    s.cx = clamp(p.x, z.x + s.r, z.x + z.w / 2 - s.r * 0.5);
+    s.cy = clamp(p.y, z.y + s.r, z.y + z.h - s.r);
+    s.base.setPosition(s.cx, s.cy).setAlpha(1);
+    s.knob.setPosition(s.cx, s.cy).setAlpha(1);
     this.onPointerMove(p);
   }
 
@@ -681,6 +708,11 @@ export class HudScene extends Phaser.Scene {
     let dy = p.y - s.cy;
     const len = Math.hypot(dx, dy);
     if (len > s.r) {
+      // Si el pulgar se pasa del borde, la base le sigue (no hay que volver al centro).
+      const over = len - s.r;
+      s.cx += (dx / len) * over;
+      s.cy += (dy / len) * over;
+      s.base.setPosition(s.cx, s.cy);
       dx = (dx / len) * s.r;
       dy = (dy / len) * s.r;
     }
@@ -695,7 +727,11 @@ export class HudScene extends Phaser.Scene {
     const s = this.stick;
     if (!s || p.id !== this.stickPointer) return;
     this.stickPointer = null;
-    s.knob.setPosition(s.cx, s.cy);
+    // Vuelve a su sitio, medio transparente.
+    s.cx = s.homeX;
+    s.cy = s.homeY;
+    s.base.setPosition(s.cx, s.cy).setAlpha(0.55);
+    s.knob.setPosition(s.cx, s.cy).setAlpha(0.55);
     this.kitchen.touch.x = this.kitchen.touch.y = 0;
   }
 

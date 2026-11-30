@@ -343,6 +343,16 @@ de 5 letras: uno pulsa «Crear sala» (o «Abrir mi restaurante» en la campaña
 escriben en «Unirse con un código». El perfil, los logros y la formación van por dispositivo (un identificador
 guardado en el móvil o el navegador). En solitario no hace falta código.
 
+### Sin conexión y controles del móvil
+
+- **Desafío en solitario sin conexión**: si el servidor no responde (sin internet, en el metro…), la partida va en el
+  propio dispositivo (`client/src/offline.ts`, una «sala» local que hace lo mismo que el servidor: rondas,
+  habilidades, tienda, caja sorpresa y ropa). Arriba pone «sin conexión». Cuentan el récord y la ropa comprada; los
+  logros, el pase y el ranking se ganan jugando conectado. Con amigos, la campaña y el versus necesitan conexión.
+- **Controles táctiles** al estilo de los juegos de acción del móvil: el joystick aparece donde pones el pulgar en la
+  mitad izquierda (y te sigue si te pasas del borde) y toda la mitad derecha es el botón de acción. En horizontal,
+  los controles van sobre la cocina y los iconos (pausa, gestos, sonido) en columna a la izquierda.
+
 ### Android
 
 - El proyecto está en `client/android` (Capacitor 8). `npm run android` compila el juego y lo copia a la app; luego

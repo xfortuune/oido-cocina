@@ -77,18 +77,22 @@ export function levelParams(level: number, players: number, estilo: Estilo = 'ro
 
   const duration = 5 * Math.round((90 + 90 * t) / 5);
   // Al principio la dificultad sube despacio y se acelera en los últimos niveles.
-  const base = lerp(24, 8, Math.pow(t, 0.85)) / CROWD[players] / (estilo === 'libre' && players > 1 ? LIBRE_RUSH : 1);
+  // Jugando solo se hace todo con dos manos: los clientes llegan algo más despacio, esperan más y como mucho
+  // hay 3 a la vez (medido con scripts/bot-desafio.ts: con las cifras de grupo, solo era imposible desde el nivel 10).
+  const solo = players === 1;
+  const base = (solo ? lerp(26, 13, Math.pow(t, 0.85)) : lerp(24, 8, Math.pow(t, 0.85)) / CROWD[players]) / (estilo === 'libre' && players > 1 ? LIBRE_RUSH : 1);
   const spawnStart = base * 1.15;
   const spawnEnd = base * 0.85;
-  const maxOrders = Math.max(2, Math.min(5, Math.round(lerp(2, 5, t) + (players - 1) * 0.35)));
-  const patience = lerp(2, 0.85, t) * CROWD_PATIENCE[players];
+  const maxOrders = solo ? Math.max(2, Math.min(3, Math.round(lerp(2, 3.4, t)))) : Math.max(2, Math.min(5, Math.round(lerp(2, 5, t) + (players - 1) * 0.35)));
+  const patience = solo ? lerp(2.2, 1.3, t) : lerp(2, 0.85, t) * CROWD_PATIENCE[players];
   // En los dos primeros niveles solo hamburguesas.
   const sideChance = level <= 2 ? 0 : lerp(0.1, 0.75, t);
   const recipes = RECIPES.filter((r) => (RECIPE_LEVEL[r.id] ?? 1) <= level).map((r) => r.id);
 
   // Objetivo: algo más de la mitad de los clientes que llegarían en la ronda.
   const expected = Math.min(duration / ((spawnStart + spawnEnd) / 2), (duration / 25) * maxOrders);
-  const goal = Math.max(2, Math.round(expected * 0.55));
+  // Solo: el objetivo sale de lo que da de sí una persona (medido con el bot), no de cuántos clientes llegan.
+  const goal = solo ? Math.max(2, Math.round(lerp(2, 6.4, Math.pow(t, 1.1)))) : Math.max(2, Math.round(expected * 0.55));
 
   return { level, players, duration, spawnStart, spawnEnd, maxOrders, patience, sideChance, recipes, goal, incidents: incidentsForLevel(level), night: level % 5 === 0, stock: level >= 6 ? Math.round(lerp(10, 7, t)) : 0, groups: level >= 7, boss: level === MAX_LEVEL };
 }

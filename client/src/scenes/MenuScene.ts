@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { getRecipe } from '@hora-punta/shared';
 import { audio } from '../audio';
-import { net, savedLook } from '../net';
+import { net, savedLook, savedRecord } from '../net';
 import { menuPresence } from '../presence';
 import { needsRoomCode } from '../platform';
+import { track } from '../telemetry';
+import { tutorialDone } from '../tutorial';
 import { addSoundToggle } from '../ui/SoundToggle';
 import { fillStack } from '../pixel/items';
 import { chefKey, generateTextures } from '../pixel/sprites';
@@ -81,13 +83,33 @@ export class MenuScene extends Phaser.Scene {
     } else {
       // Campaña (lo principal) y Desafío.
       const bw = Math.min(W - 32, 420);
+      // La primera vez: un botón grande para empezar ya, con el tutorial (sin elegir modo ni jugadores).
+      if (!tutorialDone() && !savedRecord()) {
+        const quick = new Button(this, W / 2, y + bh / 2, {
+          w: bw,
+          h: bh * 1.1,
+          color: 0xd4a017,
+          label: '¡Jugar ya! (aprende en 1 minuto)',
+          fontSize: 21 * s,
+          onPress: () => {
+            track('modo', { modo: 'rapida' });
+            this.scene.start('lobby', { modo: 1 });
+          },
+        });
+        this.tweens.add({ targets: quick, scale: { from: 1, to: 1.04 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+        y += bh * 1.1 + gap;
+      }
       new Button(this, W / 2, y + bh / 2, {
         w: bw,
         h: bh * 1.1,
         color: COLORS.green,
         label: 'Campaña',
         fontSize: 24 * s,
-        onPress: () => (needsRoomCode() ? this.scene.start('sala', { target: 'campana' }) : this.scene.start('campaign')),
+        onPress: () => {
+          track('modo', { modo: 'campana' });
+          if (needsRoomCode()) this.scene.start('sala', { target: 'campana' });
+          else this.scene.start('campaign');
+        },
       });
       new Button(this, W / 2, y + bh * 1.6 + gap, {
         w: bw,
@@ -95,7 +117,10 @@ export class MenuScene extends Phaser.Scene {
         color: COLORS.orange,
         label: 'Desafío',
         fontSize: 22 * s,
-        onPress: () => this.scene.restart({ desafio: true }),
+        onPress: () => {
+          track('modo', { modo: 'desafio' });
+          this.scene.restart({ desafio: true });
+        },
       });
       new Button(this, W / 2, y + bh * 2.6 + gap * 2, {
         w: bw,
@@ -103,7 +128,11 @@ export class MenuScene extends Phaser.Scene {
         color: COLORS.blue,
         label: 'Versus',
         fontSize: 22 * s,
-        onPress: () => (needsRoomCode() ? this.scene.start('sala', { target: 'versus' }) : this.scene.start('lobby', { versus: true })),
+        onPress: () => {
+          track('modo', { modo: 'versus' });
+          if (needsRoomCode()) this.scene.start('sala', { target: 'versus' });
+          else this.scene.start('lobby', { versus: true });
+        },
       });
       rows = 3;
     }

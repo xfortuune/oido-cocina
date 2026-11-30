@@ -17,6 +17,7 @@ import { OverlayScene } from './scenes/OverlayScene';
 import { ProfileScene } from './scenes/ProfileScene';
 import { RoomCodeScene } from './scenes/RoomCodeScene';
 import { initNative } from './native';
+import { track } from './telemetry';
 
 async function start(): Promise<void> {
   // Phaser dibuja el texto en un canvas: la fuente tiene que estar cargada antes.
@@ -41,6 +42,7 @@ async function start(): Promise<void> {
   });
   startPresence();
   void initNative(game);
+  track('abrir', { tactil: 'ontouchstart' in window });
   // El navegador solo deja sonar tras el primer toque o tecla.
   const unlock = () => audio.unlock();
   window.addEventListener('pointerdown', unlock);

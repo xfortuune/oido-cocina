@@ -7,6 +7,7 @@ import { discordConfig, exchangeCode } from './discord.ts';
 import { KitchenRoom } from './KitchenRoom.ts';
 import { getRanking } from './ranking.ts';
 import { campaignExists } from './campaignStore.ts';
+import { funnel, record } from './telemetry.ts';
 
 // Un único .env en la raíz del proyecto, compartido con el cliente (ver .env.example).
 try {
@@ -61,6 +62,20 @@ const server = new Server({
     app.get('/api/restaurante/:code', (req, res) => {
       const code = String(req.params.code ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
       res.json({ exists: code.length === 5 && campaignExists(`web-${code}`) });
+    });
+
+    // Estadísticas anónimas (ver client/src/telemetry.ts) y su resumen, solo con ADMIN_TOKEN.
+    app.post('/api/t', (req, res) => {
+      record(req.body);
+      res.sendStatus(204);
+    });
+    app.get('/api/embudo', (req, res) => {
+      const token = process.env.ADMIN_TOKEN;
+      if (!token || req.query.token !== token) {
+        res.status(403).json({ error: 'Hace falta ADMIN_TOKEN' });
+        return;
+      }
+      res.json(funnel(Number(req.query.dias) || 30));
     });
 
     // Ranking de récords de un grupo (servidor o canal de Discord).

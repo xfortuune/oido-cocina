@@ -21,6 +21,7 @@ import {
 } from '@hora-punta/shared';
 import { deviceId, SERVER_URL } from './platform';
 import { OfflineRoom, type RoomLike } from './offline';
+import { track } from './telemetry';
 
 /**
  * Eventos que emite:
@@ -142,6 +143,15 @@ class Net extends Phaser.Events.EventEmitter {
     on('summary', (summary: SummaryInfo) => {
       this.summary = summary;
       saveRecord(summary.passed ? summary.level : summary.level - 1);
+      track('ronda', {
+        nivel: summary.level,
+        superada: summary.passed,
+        servidos: summary.stats.served,
+        objetivo: summary.goal,
+        juego: this.info?.juego ?? 'desafio',
+        jugadores: summary.players.length,
+        sin_conexion: this.offline,
+      });
       this.emit('summary', summary);
     });
     room.onLeave(() => {

@@ -384,6 +384,20 @@ guardado en el móvil o el navegador). En solitario no hace falta código.
 - Para que se suba solo: crea una API key en itch.io (*Settings → API keys*) y ponla en el secreto `BUTLER_API_KEY`,
   y la variable `ITCH_GAME` con `tu-usuario/oido-cocina` (*Settings → Secrets and variables → Actions → Variables*).
 
+## Equilibrio y estadísticas
+
+- **Bot de equilibrio del Desafío** (`npx tsx scripts/bot-desafio.ts [partidas] [reflejos]`): juega de verdad cada
+  nivel con la simulación real (anda, cocina, monta, entrega, repone y friega) y cuenta cuántos supera. Con
+  `EQUIPO=1` juega con lo que tendría alguien a esa altura (mejoras, empleados y habilidades). Gracias a él, el
+  Desafío en solitario tiene sus propias cifras: antes era imposible a partir del nivel 10; ahora alguien rápido sin
+  mejoras llega al 12, y con la tienda bien aprovechada, al 20.
+- **Estadísticas anónimas** para mejorar los primeros minutos: al abrir, pasos del tutorial, cada ronda (nivel,
+  superada, servidos) y el modo elegido, con un identificador al azar de la instalación (sin nombres ni datos
+  personales). Se guardan en `DATA_DIR/telemetria.jsonl` y se pueden desactivar en Pausa → Configuración. El resumen
+  (embudo: cuántos acaban el tutorial, pasan el nivel 1, 3, 5…) está en `/api/embudo?token=…` con la variable de
+  entorno `ADMIN_TOKEN` del servidor.
+- La primera vez, el menú muestra **«¡Jugar ya!»**: Desafío en solitario con el tutorial, sin elegir nada.
+
 ## Cómo se juega
 
 ### Modos

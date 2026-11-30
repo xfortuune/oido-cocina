@@ -4,6 +4,7 @@ import { audio } from '../audio';
 import { addSoundToggle } from '../ui/SoundToggle';
 import { Button } from '../ui/Button';
 import { markTutorial, stepsFor, tutorialDone, type TutorialStep } from '../tutorial';
+import { setTelemetry, telemetryOn, track } from '../telemetry';
 import type { SoundSetting } from '../audio';
 import { computeLayout, isTouchDevice, type Rect, type ScreenLayout } from '../layout';
 import { fillStack, stackPixelHeight } from '../pixel/items';
@@ -385,7 +386,7 @@ export class HudScene extends Phaser.Scene {
 
     // Configuración: sonido, volumen y pantalla completa
     const fullscreen = this.scale.fullscreen.available;
-    const boxH = (fullscreen ? 400 : 330) * s + 62 * s;
+    const boxH = (fullscreen ? 400 : 330) * s + 124 * s;
     let y = H / 2 - boxH / 2;
     pixelPanel(g, W / 2 - boxW / 2, y, boxW, boxH);
     y += 16 * s;
@@ -436,6 +437,11 @@ export class HudScene extends Phaser.Scene {
       });
       y += 62 * s;
     }
+    btn(y, `Estadísticas anónimas: ${telemetryOn() ? 'sí' : 'no'}`, telemetryOn() ? 0x6d8a3c : 0x8a7a6a, () => {
+      setTelemetry(!telemetryOn());
+      this.build();
+    });
+    y += 62 * s;
     btn(y, 'Repetir el tutorial', 0xd4a017, () => {
       markTutorial(false);
       this.startTutorial();
@@ -488,6 +494,7 @@ export class HudScene extends Phaser.Scene {
     if (!tut || !me || !this.tutorialUi) return;
     let changed = false;
     while (tut.i < tut.steps.length && tut.steps[tut.i].done(sim, me)) {
+      track('tutorial', { paso: tut.steps[tut.i].id, n: tut.i + 1 });
       tut.i++;
       changed = true;
     }
@@ -527,6 +534,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private finishTutorial(completed: boolean): void {
+    track('tutorial_fin', { completo: completed, pasos: this.tutorial?.i ?? 0 });
     this.tutorial = null;
     markTutorial(true);
     this.build();

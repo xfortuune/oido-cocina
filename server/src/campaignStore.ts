@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newCampaign, reviveCampaign, type Campaign } from '@hora-punta/shared';
 
-export const DATA_DIR = process.env.DATA_DIR ?? fileURLToPath(new URL('../data', import.meta.url));
+// Con un Volume de Railway montado, se usa solo (RAILWAY_VOLUME_MOUNT_PATH) aunque no se haya puesto DATA_DIR.
+export const DATA_DIR = process.env.DATA_DIR ?? process.env.RAILWAY_VOLUME_MOUNT_PATH ?? fileURLToPath(new URL('../data', import.meta.url));
 const DIR = join(DATA_DIR, 'campanas');
 
 function file(key: string): string {

@@ -92,6 +92,8 @@ export class KitchenScene extends Phaser.Scene {
   private nightRt: Phaser.GameObjects.RenderTexture | null = null;
   /** Brillo de los fogones con la racha. */
   private heat: Phaser.GameObjects.Graphics | null = null;
+  /** El limpiador (se mueve por la cocina) y su fregona. */
+  private cleanerView: { sprite: Phaser.GameObjects.Image; mop: Phaser.GameObjects.Image } | null = null;
   private overlay!: Phaser.GameObjects.Graphics;
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
   private sendTimer = 0;
@@ -126,6 +128,7 @@ export class KitchenScene extends Phaser.Scene {
     this.spillViews.clear();
     this.nightRt = null;
     this.heat = null;
+    this.cleanerView = null;
     this.touch.x = this.touch.y = 0;
     this.leaving = false;
 
@@ -304,7 +307,6 @@ export class KitchenScene extends Phaser.Scene {
       emp_freidor: { kind: 'fryer', apron: 5, hat: 'panuelo' },
       ayudante: { kind: 'fryer', apron: 5, hat: 'panuelo' },
       emp_barman: { kind: 'drinks', apron: 7, hat: 'gorra' },
-      emp_limpiador: { kind: 'trash', apron: 6, hat: 'panuelo' },
       pinche: { kind: 'grill', apron: 4, hat: 'gorro' },
     };
     const used = new Set<string>();
@@ -471,6 +473,31 @@ export class KitchenScene extends Phaser.Scene {
     }
   }
 
+  /** El limpiador: anda a por las manchas, friega, escurre la fregona en el cubo y vuelve a su sitio. */
+  private syncCleaner(time: number): void {
+    const c = this.sim.cleaner;
+    if (!c) {
+      this.cleanerView?.sprite.destroy();
+      this.cleanerView?.mop.destroy();
+      this.cleanerView = null;
+      return;
+    }
+    const look = { apron: 6, hat: 'panuelo' as const, skin: 2, hair: 4 };
+    this.cleanerView ??= {
+      sprite: this.add.image(0, 0, chefKey(look, 'down', 0)).setOrigin(0.5, 1),
+      mop: this.add.image(0, 0, 'item_mop').setOrigin(0.5, 1),
+    };
+    const v = this.cleanerView;
+    const dir = c.fy < 0 ? 'up' : c.fy > 0 ? 'down' : 'side';
+    const frame = c.moving ? Math.floor(time / 150) % 2 : 0;
+    const px = Math.round(c.x * TILE);
+    const py = Math.round(c.y * TILE + 5);
+    v.sprite.setTexture(chefKey(look, dir, frame)).setFlipX(dir === 'side' && c.fx < 0).setPosition(px, py).setDepth(10 + py);
+    // Fregando: la fregona va de un lado a otro.
+    const scrub = c.state === 'fregando' ? Math.sin(time / 80) * 3 : 0;
+    v.mop.setPosition(px + (c.fx < 0 ? -6 : 6) + scrub, py + 1).setDepth(11 + py).setAngle(c.state === 'escurriendo' ? 25 : scrub * 4);
+  }
+
   /** Manchas del suelo: una imagen por casilla, más clara según se va fregando. */
   private syncSpills(): void {
     const spills = this.sim.spills;
@@ -570,6 +597,7 @@ export class KitchenScene extends Phaser.Scene {
     this.syncPlayers(time, dt);
     this.syncCustomers(time);
     this.syncSpills();
+    this.syncCleaner(time);
     this.drawNight();
     this.drawOverlay(time);
     // La música se acelera en los últimos 30 segundos.

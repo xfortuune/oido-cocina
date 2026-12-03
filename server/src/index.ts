@@ -5,8 +5,8 @@ import { matchMaker, Server, WebSocketTransport } from 'colyseus';
 import { ROOM_NAME } from '@hora-punta/shared';
 import { discordConfig, exchangeCode } from './discord.ts';
 import { KitchenRoom } from './KitchenRoom.ts';
-import { getRanking } from './ranking.ts';
-import { campaignExists } from './campaignStore.ts';
+import { getRanking, getVersusRanking } from './ranking.ts';
+import { campaignExists, DATA_DIR } from './campaignStore.ts';
 import { funnel, record } from './telemetry.ts';
 
 // Un único .env en la raíz del proyecto, compartido con el cliente (ver .env.example).
@@ -89,7 +89,8 @@ const server = new Server({
 
     // Ranking de récords de un grupo (servidor o canal de Discord).
     app.get('/api/ranking', (req, res) => {
-      res.json(getRanking(String(req.query.grupo ?? '')));
+      const grupo = String(req.query.grupo ?? '');
+      res.json(req.query.tipo === 'versus' ? getVersusRanking(grupo) : getRanking(grupo));
     });
 
     // En producción el mismo servidor sirve el juego compilado (npm run build).
@@ -105,3 +106,7 @@ const { clientId, clientSecret, requireDiscord } = discordConfig();
 console.log(`🍔 Servidor de ¡Oído, Cocina! v${GAME_VERSION} escuchando en http://localhost:${port}`);
 if (!clientId || !clientSecret) console.log('   (sin VITE_DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET: solo modo navegador)');
 if (requireDiscord) console.log('   REQUIRE_DISCORD=1: solo se puede entrar desde Discord');
+// Dónde se guardan campañas, perfiles y rankings; en Railway sin Volume se pierden en cada despliegue.
+console.log(`   Datos guardados en ${DATA_DIR}`);
+if (process.env.RAILWAY_ENVIRONMENT && !process.env.DATA_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PATH)
+  console.log('   ⚠ Sin Volume en Railway: campañas, perfiles y ranking se borran en cada despliegue. Añade un Volume (por ejemplo en /data).');

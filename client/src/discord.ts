@@ -78,9 +78,18 @@ async function discordIdentity(): Promise<Identity> {
   };
 }
 
-/** Abre el diálogo de Discord para invitar a amigos a la Actividad. Devuelve false fuera de Discord. */
+/**
+ * Invitar a amigos: el menú de Discord para compartir la Actividad (con «Copiar enlace» y enviar por mensaje);
+ * si esta versión de Discord no lo tiene, el diálogo de invitar de siempre. Devuelve false fuera de Discord.
+ */
 export async function openInvite(): Promise<boolean> {
   if (!sdk) return false;
+  try {
+    await sdk.commands.shareLink({ message: '¡Vente a cocinar conmigo a ¡Oído, Cocina!! 🍔' });
+    return true;
+  } catch (err) {
+    console.warn('[discord] Sin enlace para compartir; se abre el diálogo de invitar', err);
+  }
   try {
     await sdk.commands.openInviteDialog();
     return true;

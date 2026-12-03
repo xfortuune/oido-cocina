@@ -74,10 +74,11 @@ import {
   type VersusScore,
   type Cheer,
   CHEER_COOLDOWN,
+  VERSUS_TO_WIN,
 } from '@hora-punta/shared';
 import { discordConfig, fetchUser, type DiscordUser } from './discord.ts';
 import { campaignExists, loadCampaign, saveCampaign } from './campaignStore.ts';
-import { addRanking, cleanGroup, getRanking } from './ranking.ts';
+import { addRanking, addVersusResult, cleanGroup, getRanking } from './ranking.ts';
 import { getProfile, recordProfile } from './profiles.ts';
 
 const NO_STATS = { taken: 0, delivered: 0, cooked: 0, assembled: 0, mistakes: 0 };
@@ -132,6 +133,10 @@ export class KitchenRoom extends Room {
   private vsTimer = 0;
   private vsStolen = [0, 0];
   private vsSent = 0;
+  /** Serie al mejor de 3: rondas ganadas por equipo y la cuenta atrás de la siguiente ronda. */
+  private vsWins = [0, 0];
+  private vsSeriesOver = false;
+  private vsNext: { clear: () => void } | null = null;
   private summary: SummaryInfo | null = null;
   private lastInput = new Map<string, number>();
   private lastEmote = new Map<string, number>();
@@ -237,6 +242,11 @@ export class KitchenRoom extends Room {
     this.onMessage('lobby', () => {
       if (this.phase !== 'summary') return;
       if (this.juego === 'versus') {
+        // A la sala (para cambiar de equipo): la serie empieza de nuevo.
+        this.vsNext?.clear();
+        this.vsNext = null;
+        this.vsWins = [0, 0];
+        this.vsSeriesOver = false;
         this.summary = null;
         this.phase = 'lobby';
         this.broadcastRoom();
@@ -740,8 +750,25 @@ export class KitchenRoom extends Room {
   /** Dos cocinas iguales, una por equipo, con los mismos clientes. Hace falta al menos uno en cada equipo. */
   private startVersus(): void {
     if (this.phase === 'playing') return;
+    this.vsNext?.clear();
+    this.vsNext = null;
     const teams = [0, 1].map((t) => [...this.members.values()].filter((m) => (m.team ?? 0) === t));
-    if (teams.some((t) => t.length === 0)) return;
+    if (teams.some((t) => t.length === 0)) {
+      // Se ha ido todo un equipo: a la sala a reorganizarse.
+      if (this.phase === 'summary') {
+        this.summary = null;
+        this.phase = 'lobby';
+        this.vsWins = [0, 0];
+        this.vsSeriesOver = false;
+        this.broadcastRoom();
+      }
+      return;
+    }
+    // Serie terminada: la siguiente es una serie nueva.
+    if (this.vsSeriesOver) {
+      this.vsWins = [0, 0];
+      this.vsSeriesOver = false;
+    }
     const size = Math.max(teams[0].length, teams[1].length);
     const params = { ...levelParams(6, size, 'libre'), incidents: 0, duration: 150, night: false };
     const make = (team: LobbyMember[]) => {
@@ -817,7 +844,15 @@ export class KitchenRoom extends Room {
     const scores = this.versusScores();
     const diff = scores[0].money - scores[1].money || scores[0].served - scores[1].served;
     const winner = diff > 0 ? 0 : diff < 0 ? 1 : -1;
+    if (winner >= 0) this.vsWins[winner]++;
+    this.vsSeriesOver = this.vsWins.some((w) => w >= VERSUS_TO_WIN);
+    // Si la serie sigue, la siguiente ronda empieza sola (con los mismos equipos).
+    const next = this.vsSeriesOver ? 0 : 10;
+    if (next) this.vsNext = this.clock.setTimeout(() => this.phase === 'summary' && this.startVersus(), next * 1000);
     const teams = scores.map((sc, t) => ({ ...sc, players: [...this.members.values()].filter((m) => (m.team ?? 0) === t).map((m) => m.name) }));
+    // Ranking del versus del grupo: rondas jugadas y ganadas, y series ganadas.
+    const seriesWinner = this.vsSeriesOver ? (this.vsWins[0] > this.vsWins[1] ? 0 : 1) : -1;
+    for (const m of this.members.values()) addVersusResult(this.grupo, m.name, winner === (m.team ?? 0), seriesWinner === (m.team ?? 0));
     [a, b].forEach((sim, t) => {
       const mine = [...this.members.values()].filter((m) => (m.team ?? 0) === t);
       const mvp = [...mine].sort((x, y) => mvpScore(sim.playerStats[y.id] ?? NO_STATS) - mvpScore(sim.playerStats[x.id] ?? NO_STATS))[0];
@@ -843,7 +878,7 @@ export class KitchenRoom extends Room {
       earnedRound: 0,
       wages: 0,
       run: null,
-      versus: { teams, winner },
+      versus: { teams, winner, wins: [...this.vsWins], seriesOver: this.vsSeriesOver, next },
     };
     this.sim = null;
     this.simB = null;
@@ -851,6 +886,22 @@ export class KitchenRoom extends Room {
     this.phase = 'summary';
     this.broadcast('summary', this.summary);
     this.broadcastRoom();
+  }
+
+  /** Al cerrarse la sala (se han ido todos) con una partida del Desafío a medias, también cuenta para el ranking. */
+  onDispose(): void {
+    this.vsNext?.clear();
+    if (this.juego !== 'desafio' || this.run.levelsPassed <= 0) return;
+    const players = [...this.run.players.values()];
+    if (!players.length) return;
+    addRanking(this.grupo, {
+      names: players.map((p) => p.name),
+      level: this.run.levelsPassed,
+      served: this.run.served,
+      players: players.length,
+      estilo: this.estilo,
+      date: new Date().toISOString(),
+    });
   }
 
   /** Resumen de la partida entera y entrada en el ranking del grupo. */

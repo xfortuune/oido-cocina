@@ -69,7 +69,7 @@ import {
   type StockId,
 } from '@hora-punta/shared';
 import { audio } from '../audio';
-import { getIdentity, isInDiscord } from '../discord';
+import { getIdentity, isInDiscord, openInvite } from '../discord';
 import { net, savedName } from '../net';
 import { fillStack } from '../pixel/items';
 import { CHEF_COLORS, chefKey } from '../pixel/sprites';
@@ -664,6 +664,16 @@ export class CampaignScene extends Phaser.Scene {
       const t = txt(this, a.x, y + 4, isInDiscord() ? 'Tus amigos del canal de voz pueden unirse a este restaurante.' : code ? `Tus amigos se unen con el código ${code}: «Campaña» → «Unirse al restaurante de un amigo».` : 'Para jugar con amigos, que abran la misma dirección (misma sala).', fs * 0.8, {
         wordWrap: { width: a.w },
       }).setAlpha(0.7);
+      if (isInDiscord()) {
+        new Button(this, a.x + a.w / 2, y + t.height + 26 * s, {
+          w: 160 * s,
+          h: 32 * s,
+          color: 0x5865f2,
+          label: 'Invitar amigos',
+          fontSize: 13 * s,
+          onPress: () => void openInvite(),
+        });
+      }
       if (code) {
         new Button(this, a.x + a.w / 2, y + t.height + 26 * s, {
           w: 140 * s,

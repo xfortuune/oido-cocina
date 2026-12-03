@@ -190,13 +190,23 @@ export class SummaryScene extends Phaser.Scene {
     const s = clamp(Math.min(W / 480, H / 760), 0.7, 1.3);
     const mine = net.me?.team === 1 ? 1 : 0;
     let y = 18 * s;
-    const title = vs.winner === -1 ? '¡Empate!' : vs.winner === mine ? '¡Habéis ganado!' : '¡Habéis perdido!';
-    txt(this, W / 2, y, title, 34 * s, { color: vs.winner === mine ? '#ffc93c' : '#ff8a73', stroke: '#2b1d14', strokeThickness: 7 * s }).setOrigin(0.5, 0);
-    y += 50 * s;
-    if (vs.winner >= 0) {
-      txt(this, W / 2, y, `Gana el equipo ${TEAMS[vs.winner].name}`, 17 * s, { color: TEAMS[vs.winner].css, stroke: '#2b1d14', strokeThickness: 4 }).setOrigin(0.5, 0);
-      y += 30 * s;
-    }
+    // Serie al mejor de 3: quién lleva cuántas rondas.
+    const wins = vs.wins ?? [0, 0];
+    const seriesWinner = vs.seriesOver ? (wins[0] > wins[1] ? 0 : 1) : -1;
+    const title = vs.seriesOver
+      ? seriesWinner === mine
+        ? '¡Ganáis la serie!'
+        : '¡Perdéis la serie!'
+      : vs.winner === -1
+        ? '¡Empate!'
+        : vs.winner === mine
+          ? '¡Ronda para vosotros!'
+          : '¡Ronda para ellos!';
+    const good = vs.seriesOver ? seriesWinner === mine : vs.winner === mine;
+    txt(this, W / 2, y, title, 32 * s, { color: good ? '#ffc93c' : '#ff8a73', stroke: '#2b1d14', strokeThickness: 7 * s }).setOrigin(0.5, 0);
+    y += 48 * s;
+    txt(this, W / 2, y, `${TEAMS[0].name} ${wins[0]} – ${wins[1]} ${TEAMS[1].name} · al mejor de 3`, 18 * s, { color: '#fff4dc', stroke: '#2b1d14', strokeThickness: 4 }).setOrigin(0.5, 0);
+    y += 32 * s;
     const boxW = Math.min(W - 20, 620);
     const colW = (boxW - 12) / 2;
     const x0 = W / 2 - boxW / 2;
@@ -232,7 +242,49 @@ export class SummaryScene extends Phaser.Scene {
       txt(this, W / 2, y, `MVP del duelo: ${mvp.name}`, 16 * s, { color: '#ffc93c', stroke: '#2b1d14', strokeThickness: 4 }).setOrigin(0.5, 0);
       y += 28 * s;
     }
-    this.buttons(y, s, boxW, 'Revancha', 'Cualquiera puede pulsar «Revancha» para volver a la sala');
+    this.versusButtons(y, s, boxW, vs);
+  }
+
+  /** Versus: siguiente ronda (o serie nueva), cambiar de equipos (a la sala) y salir. */
+  private versusButtons(y: number, s: number, boxW: number, vs: VersusSummary): void {
+    const { width: W, height: H } = this.scale;
+    const by = Math.min(H - 92 * s, y + 34 * s);
+    const bw = Math.min((boxW - 12) / 2, 220);
+    new Button(this, W / 2 - bw / 2 - 6, by, {
+      w: bw,
+      h: 56 * s,
+      color: COLORS.green,
+      label: vs.seriesOver ? 'Nueva serie' : '¡Siguiente ronda!',
+      fontSize: 18 * s,
+      onPress: () => net.start(),
+    });
+    new Button(this, W / 2 + bw / 2 + 6, by, {
+      w: bw,
+      h: 56 * s,
+      color: COLORS.blue,
+      label: 'Cambiar equipos',
+      fontSize: 17 * s,
+      onPress: () => net.backToLobby(),
+    });
+    new Button(this, W / 2, by + 60 * s, {
+      w: Math.min(200, boxW),
+      h: 40 * s,
+      color: COLORS.orange,
+      label: 'Salir',
+      fontSize: 16 * s,
+      onPress: () => {
+        void net.leave();
+        this.scene.start('menu');
+      },
+    });
+    // Cuenta atrás hasta que empieza sola la siguiente ronda.
+    if (vs.next > 0) {
+      const end = this.time.now + vs.next * 1000;
+      const t = txt(this, W / 2, by - 44 * s, '', 15 * s, { color: '#7ee081' }).setOrigin(0.5, 0);
+      const tick = () => t.active && t.setText(`La siguiente ronda empieza en ${Math.max(0, Math.ceil((end - this.time.now) / 1000))}…`);
+      tick();
+      this.time.addEvent({ delay: 250, loop: true, callback: tick });
+    }
   }
 
   // ---------------------------------------------------------------- ronda superada

@@ -137,9 +137,17 @@ export interface VersusScore {
 
 export interface VersusSummary {
   teams: (VersusScore & { players: string[] })[];
-  /** Equipo ganador (-1: empate). */
+  /** Equipo ganador de la ronda (-1: empate). */
   winner: number;
+  /** Serie al mejor de 3: rondas ganadas por cada equipo y si ya hay ganador de la serie. */
+  wins: number[];
+  seriesOver: boolean;
+  /** Segundos hasta que empieza sola la siguiente ronda (0: no empieza sola). */
+  next: number;
 }
+
+/** Rondas que hay que ganar para llevarse la serie del versus. */
+export const VERSUS_TO_WIN = 2;
 
 export interface LobbyMember {
   id: string;
@@ -205,6 +213,14 @@ export interface RankingEntry {
   date: string;
   /** Modo en que se jugó (las partidas antiguas no lo tienen: eran de rol). */
   estilo?: Estilo;
+}
+
+/** Ranking del versus: por cocinero, series ganadas, rondas ganadas y jugadas. */
+export interface VersusRankingEntry {
+  name: string;
+  series: number;
+  wins: number;
+  played: number;
 }
 
 /** Resumen de una partida entera (al perder, o al superar los 20 niveles). */

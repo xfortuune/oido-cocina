@@ -571,6 +571,8 @@ function generateIcons(scene: Phaser.Scene): void {
   // Bolsa de pedido para llevar, luna (turno de noche) y mancha del suelo.
   paint(scene, 'item_restock', ['kkkkkkkkkkkk', 'kbbbbbbbbbbk', 'kbBbbbbbbBbk', 'kkkkkkkkkkkk', 'kbbbbyybbbbk', 'kbbbbbbbbbbk', 'kkkkkkkkkkkk'], { ...pal, b: '#c8955c', B: '#8c5529', y: '#ffd23f' }, 12);
   paint(scene, 'icon_group', ['.kk..kk..kk.', 'kssk.kssk.kssk'.slice(0, 12), 'kssk.kssk.ks', '.kk..kk..kk.', 'kaak.kaak.ka', 'kaak.kaak.ka'], { ...pal, s: '#f2c09a', a: '#4fa3e0' });
+  // Fregona del limpiador.
+  paint(scene, 'item_mop', ['..k..', '..k..', '..k..', '..k..', '..k..', '..k..', '.kkk.', 'wwwww', 'w.w.w'], { ...pal, w: '#cfd8dc' });
   paint(scene, 'icon_bag', ['..kk..', '.k..k.', 'kkkkkk', 'kbbbbk', 'kbyybk', 'kbbbbk', 'kkkkkk'], { ...pal, b: '#c8955c', y: '#ff8a3d' });
   paint(scene, 'icon_moon', ['..kkk.', '.kyyk.', 'kyyk..', 'kyyk..', 'kyyyk.', '.kyyyk', '..kkk.'], { ...pal, y: '#ffe07a' });
   paint(scene, 'spill', [

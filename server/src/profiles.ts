@@ -2,12 +2,10 @@
 // Se guardan en un JSON en disco, como el ranking.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DATA_DIR } from './campaignStore.ts';
 import { addPassXp, checkIn, newProfile, passXp, recordRound, reviveProfile, type Achievement, type PassReward, type Profile, type RoundRecord } from '@hora-punta/shared';
 
-const FILE =
-  process.env.PROFILES_FILE ??
-  (process.env.DATA_DIR ? `${process.env.DATA_DIR}/perfiles.json` : fileURLToPath(new URL('../data/perfiles.json', import.meta.url)));
+const FILE = process.env.PROFILES_FILE ?? `${DATA_DIR}/perfiles.json`;
 
 let data: Record<string, Profile> | null = null;
 

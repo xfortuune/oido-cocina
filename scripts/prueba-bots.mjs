@@ -398,9 +398,16 @@ await chef.room.leave();
   while (!va.summary) await wait(300);
   const v = va.summary.versus;
   check(v && v.teams.length === 2 && v.teams[0].players[0] === 'Vera' && [-1, 0, 1].includes(v.winner) && va.vs?.length === 2, `Resumen del versus: ganador ${v?.winner}, marcador ${JSON.stringify(va.vs)}`);
+  check(Array.isArray(v?.wins) && (v.seriesOver ? v.next === 0 : v.next === 10), `Serie al mejor de 3: ${v?.wins?.join('-')} (siguiente ronda en ${v?.next} s)`);
+  va.summary = null;
+  await wait(10600);
+  check(va.info.phase === 'playing' || v.seriesOver, 'La siguiente ronda empieza sola, sin volver a la sala');
+  while (!va.summary) await wait(300);
   va.room.send('lobby');
   await wait(300);
-  check(va.info.phase === 'lobby', 'Revancha: vuelta a la sala del versus');
+  check(va.info.phase === 'lobby', 'Cambiar equipos: vuelta a la sala del versus');
+  const rk = await (await fetch(`${URL}/api/ranking?grupo=navegador&tipo=versus`)).json();
+  check(rk.some((e) => e.name === 'Vera' && e.played >= 2), `Ranking del versus: Vera ${JSON.stringify(rk.find((e) => e.name === 'Vera'))}`);
   await va.room.leave();
   await vb.room.leave();
 }

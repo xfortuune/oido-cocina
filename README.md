@@ -607,6 +607,21 @@ uno en cada uno); todos pueden usar toda la cocina, sin caja. Durante la ronda s
 el resumen con dinero, servidos, clientes robados y el MVP; «Revancha» vuelve a la sala. Ganar cuenta para los logros
 «Duelo de cocinas» y «Rey del barrio».
 
+### Serie al mejor de 3 y ranking del versus
+
+El versus se juega en series al mejor de 3: tras cada ronda, el resumen enseña el marcador de la serie y la siguiente
+ronda empieza sola a los 10 segundos con los mismos equipos (o al pulsar «¡Siguiente ronda!»). «Cambiar equipos» vuelve
+a la sala. El ranking tiene pestaña de Versus: series ganadas y rondas ganadas/jugadas por cocinero.
+
+### Ranking del Desafío
+
+Una partida del Desafío entra en el ranking al perderla, al ganar el nivel 20 **o al irse todos** de la sala a mitad
+(cuenta el último nivel superado).
+
+**Importante en Railway:** campañas, perfiles y rankings se guardan en disco. Sin un **Volume** se borran en cada
+despliegue. Crea un Volume en el servicio (por ejemplo montado en `/data`): el servidor lo usa solo
+(`RAILWAY_VOLUME_MOUNT_PATH`), o pon `DATA_DIR`. Al arrancar, el log dice dónde guarda y avisa si no hay Volume.
+
 ### Perfil y logros
 
 Cada cocinero tiene un perfil con sus estadísticas de siempre (pedidos, perfectos, mejor racha, mejor nivel, días de

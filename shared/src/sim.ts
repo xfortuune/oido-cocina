@@ -238,6 +238,19 @@ export type SimEvent =
 
 export type EndReason = 'time' | 'reputation';
 
+/** El limpiador contratado: dónde está, a dónde mira y qué hace. */
+export interface Cleaner {
+  x: number;
+  y: number;
+  fx: number;
+  fy: number;
+  moving: boolean;
+  state: 'casa' | 'yendo' | 'fregando' | 'al_cubo' | 'escurriendo' | 'volviendo';
+  home: { x: number; y: number };
+  path: { x: number; y: number }[];
+  timer: number;
+}
+
 /** Estado de la partida que el servidor envía a los clientes ~20 veces por segundo. */
 export interface SimSnapshot {
   time: number;
@@ -257,6 +270,8 @@ export interface SimSnapshot {
   streak: number;
   /** Manchas del suelo: casilla → frotadas que faltan. */
   spills: Record<string, number>;
+  /** El limpiador contratado, si lo hay. */
+  cleaner?: Cleaner | null;
   night: boolean;
   stock: Record<string, number> | null;
   money: number;
@@ -307,6 +322,8 @@ export class KitchenSim {
   tipMult = 1;
   /** Manchas del suelo: casilla → frotadas que faltan para limpiarla. */
   spills: Record<string, number> = {};
+  /** El limpiador contratado (Desafío): anda por la cocina, friega, escurre la fregona en el cubo y vuelve. */
+  cleaner: Cleaner | null = null;
   /** Turno de noche. */
   night: boolean;
   /** Ventanilla de los pedidos para llevar (si la cocina tiene). */
@@ -377,6 +394,11 @@ export class KitchenSim {
       this.stock.refresco = Math.round(params.stock * 1.5);
     }
     if (params.boss) this.bossAt = 0.35;
+    // El limpiador espera junto a la basura.
+    if (upgrades.includes('emp_limpiador')) {
+      const home = this.besideTile('almacen') ?? this.besideTile('trash');
+      if (home) this.cleaner = { x: home.x + 0.5, y: home.y + 0.5, fx: 0, fy: 1, moving: false, state: 'casa', home: { x: home.x, y: home.y }, path: [], timer: 0 };
+    }
     // Con la cocina ya montada (la avería necesita saber dónde están las freidoras).
     this.planIncidents(params.incidents ?? 0);
   }
@@ -651,6 +673,7 @@ export class KitchenSim {
       this.spawnTimer = Math.min(this.spawnTimer, 0.5);
     }
     this.updateSpills(dt);
+    this.updateCleaner(dt);
     this.trackIdle(dt);
     // Con la cocina sucia los clientes se impacientan antes.
     const dirt = 1 + 0.12 * Object.keys(this.spills).length;
@@ -711,6 +734,7 @@ export class KitchenSim {
       needsCaja: this.needsCaja,
       streak: this.streak,
       spills: this.spills,
+      cleaner: this.cleaner,
       night: this.night,
       stock: this.stock,
       money: this.money,
@@ -740,6 +764,7 @@ export class KitchenSim {
     this.needsCaja = s.needsCaja;
     this.streak = s.streak;
     this.spills = s.spills ?? {};
+    this.cleaner = s.cleaner ?? null;
     this.night = !!s.night;
     this.stock = s.stock;
     this.money = s.money;
@@ -1132,14 +1157,6 @@ export class KitchenSim {
   /** El freidor echa patatas y el barman llena vasos cuando los pedidos los necesitan. */
   private autoStaff(): void {
     const pending = this.orders.filter((o) => o.taken);
-    // El limpiador friega las manchas.
-    if (this.upgrades.includes('emp_limpiador')) {
-      const k = Object.keys(this.spills)[0];
-      if (k) {
-        const [x, y] = k.split(',').map(Number);
-        this.scrub(x, y);
-      }
-    }
     if (this.upgrades.includes('emp_freidor')) {
       const need = pending.filter((o) => o.fries && !o.done.fries).length;
       const have = this.countItems((it) => it.kind === 'fries' || it.kind === 'potatoes');
@@ -1428,6 +1445,133 @@ export class KitchenSim {
     if (!t) return;
     this.spills[key(t.x, t.y)] = 3;
     this.events.push({ type: 'spill', x: t.x, y: t.y });
+  }
+
+  /** Una casilla de suelo al lado de un puesto de este tipo (para que se coloque un empleado). */
+  private besideTile(kind: TileKind): { x: number; y: number } | null {
+    for (const t of this.kitchen.tiles.flat()) {
+      if (t.kind !== kind) continue;
+      for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) if (this.tile(t.x + dx, t.y + dy)?.kind === 'floor') return { x: t.x + dx, y: t.y + dy };
+    }
+    return null;
+  }
+
+  /** Camino por el suelo entre dos casillas (sin contar a los cocineros: el limpiador los esquiva). */
+  private floorPath(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number }[] {
+    const k = (x: number, y: number) => `${x},${y}`;
+    const prev = new Map<string, string | null>([[k(from.x, from.y), null]]);
+    const queue = [from];
+    while (queue.length) {
+      const c = queue.shift()!;
+      if (c.x === to.x && c.y === to.y) {
+        const out: { x: number; y: number }[] = [];
+        let cur: string | null = k(c.x, c.y);
+        while (cur) {
+          const [x, y] = cur.split(',').map(Number);
+          out.unshift({ x, y });
+          cur = prev.get(cur) ?? null;
+        }
+        return out.slice(1);
+      }
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const nx = c.x + dx;
+        const ny = c.y + dy;
+        if (!prev.has(k(nx, ny)) && this.tile(nx, ny)?.kind === 'floor') {
+          prev.set(k(nx, ny), k(c.x, c.y));
+          queue.push({ x: nx, y: ny });
+        }
+      }
+    }
+    return [];
+  }
+
+  /**
+   * El limpiador: cuando hay una mancha, va hasta ella, la friega (tres pasadas), va al cubo de la basura a escurrir
+   * la fregona y vuelve a su sitio junto a la basura.
+   */
+  private updateCleaner(dt: number): void {
+    const c = this.cleaner;
+    if (!c) return;
+    const goTo = (x: number, y: number) => (c.path = this.floorPath({ x: Math.floor(c.x), y: Math.floor(c.y) }, { x, y }));
+    // Andar por el camino.
+    if (c.path.length) {
+      const next = c.path[0];
+      const tx = next.x + 0.5;
+      const ty = next.y + 0.5;
+      const dx = tx - c.x;
+      const dy = ty - c.y;
+      const d = Math.hypot(dx, dy);
+      const step = 2.8 * dt;
+      c.moving = true;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        c.fx = Math.sign(dx);
+        c.fy = 0;
+      } else {
+        c.fx = 0;
+        c.fy = Math.sign(dy);
+      }
+      if (d <= step) {
+        c.x = tx;
+        c.y = ty;
+        c.path.shift();
+      } else {
+        c.x += (dx / d) * step;
+        c.y += (dy / d) * step;
+      }
+      return;
+    }
+    c.moving = false;
+    const here = `${Math.floor(c.x)},${Math.floor(c.y)}`;
+    switch (c.state) {
+      case 'casa':
+      case 'volviendo': {
+        // ¿Hay alguna mancha? A por la más cercana.
+        const spill = Object.keys(this.spills)
+          .map((k) => k.split(',').map(Number))
+          .sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.y) - Math.hypot(b[0] - c.x, b[1] - c.y))[0];
+        if (spill) {
+          c.state = 'yendo';
+          goTo(spill[0], spill[1]);
+          if (!c.path.length && here !== `${spill[0]},${spill[1]}`) c.state = 'casa';
+        } else c.state = 'casa';
+        break;
+      }
+      case 'yendo':
+        // Llegado a la mancha: a fregar (si sigue ahí).
+        c.state = this.spills[here] ? 'fregando' : 'volviendo';
+        c.timer = 0.5;
+        if (c.state === 'volviendo') goTo(c.home.x, c.home.y);
+        break;
+      case 'fregando':
+        c.timer -= dt;
+        if (c.timer > 0) break;
+        c.timer = 0.5;
+        if (this.spills[here]) {
+          const [x, y] = here.split(',').map(Number);
+          this.scrub(x, y);
+        }
+        if (!this.spills[here]) {
+          // Limpia: al cubo a escurrir la fregona.
+          const bin = this.besideTile('trash');
+          c.state = 'al_cubo';
+          if (bin) goTo(bin.x, bin.y);
+        }
+        break;
+      case 'al_cubo':
+        // Mirando al cubo un momento, y vuelta a su sitio.
+        c.fx = 0;
+        c.fy = 1;
+        c.state = 'escurriendo';
+        c.timer = 1;
+        break;
+      case 'escurriendo':
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          c.state = 'volviendo';
+          goTo(c.home.x, c.home.y);
+        }
+        break;
+    }
   }
 
   /** Frotar una mancha (3 veces y queda limpia). */
